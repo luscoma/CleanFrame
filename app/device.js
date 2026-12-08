@@ -95,6 +95,45 @@
       } catch (error) { finish(failure(error)); }
     });
   }
+  // Switch to a reported source of any type (TV = antenna/tuner, HDMI) and show it in Samsung's viewer.
+  function watch(type, number, done) {
+    cancelSource();
+    var sys = window.tizen && window.tizen.systeminfo, tvw = window.tizen && window.tizen.tvwindow, app = api(), finished = false;
+    if (!sys || typeof sys.getPropertyValue !== 'function' || !tvw || typeof tvw.setSource !== 'function' || !app) { unavailable(done); return; }
+    var timer = setTimeout(function () { finish({ message: 'The TV did not respond. Please try again.' }); }, 8000);
+    function finish(err, value) {
+      if (finished) return;
+      finished = true; clearTimeout(timer);
+      if (sourceCancel === cancel) sourceCancel = null;
+      done(err, value);
+    }
+    function cancel() { finish({ message: 'Input change cancelled.', cancelled: true }); }
+    sourceCancel = cancel;
+    function viewer() {
+      try {
+        app.launch('org.tizen.tv-viewer', function () { finish(null); }, function () {
+          finish({ message: 'The input was selected, but the TV viewer could not open.', detail: 'Use the remote’s Source control to view the input.' });
+        });
+      } catch (error) { finish({ message: 'The input was selected, but the TV viewer could not open.' }); }
+    }
+    try {
+      sys.getPropertyValue('VIDEOSOURCE', function (video) {
+        if (finished) return;
+        var found = null;
+        [].concat(video && video.connected || [], video && video.disconnected || []).some(function (src) {
+          if (src && src.type === type && src.number === number) { found = src; return true; }
+          return false;
+        });
+        if (!found) { finish({ message: (type === 'TV' ? 'Live TV' : type + ' ' + number) + ' is not available on this TV.' }); return; }
+        var current = null;
+        try { current = tvw.getSource(); } catch (err) { current = null; }
+        if (current && current.type === type && current.number === number) { viewer(); return; }
+        try {
+          tvw.setSource(found, function () { if (!finished) viewer(); }, function (error) { if (!finished) finish(failure(error)); });
+        } catch (error) { finish(failure(error)); }
+      }, function (err) { finish(failure(err)); });
+    } catch (err) { finish(failure(err)); }
+  }
   function launchApp(id, done) {
     if (!api()) { unavailable(done); return; }
     var finish = bounded(done);
@@ -139,5 +178,5 @@
       }, function (err) { finish(failure(err)); });
     } catch (err) { finish(failure(err)); }
   }
-  window.FrameDevice = { dashboard: dashboard, launch: launch, launchApp: launchApp, art: art, home: home, settings: settings, apps: apps, sources: sources, setSource: setSource, cancelSource: cancelSource };
+  window.FrameDevice = { watch: watch, dashboard: dashboard, launch: launch, launchApp: launchApp, art: art, home: home, settings: settings, apps: apps, sources: sources, setSource: setSource, cancelSource: cancelSource };
 }());

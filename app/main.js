@@ -24,7 +24,17 @@
     { id: 'PvWgqxV3Xa.YouTubeTV', name: 'YouTube TV', mark: true, brand: 'youtubetv', appId: 'PvWgqxV3Xa.YouTubeTV' },
     { id: 'gzcc4LRFBF.Peacock', name: 'Peacock', mark: false, appId: 'gzcc4LRFBF.Peacock' }
   ];
-  var PRIMARY = PRIMARY_APPS.map(function (a) { return a.id; }), APPS = PRIMARY_APPS.slice(), ALPHA = [];
+  // TV sources shown like apps. This TV reports an antenna tuner (TV 1) and HDMI 1-4.
+  var SOURCE_APPS = [
+    { id: 'source.tv', name: 'Live TV', mark: true, brand: 'livetv', source: { type: 'TV', number: 1 } },
+    { id: 'source.hdmi1', name: 'HDMI 1', mark: true, brand: 'hdmi', source: { type: 'HDMI', number: 1 } },
+    { id: 'source.hdmi2', name: 'HDMI 2', mark: true, brand: 'hdmi', source: { type: 'HDMI', number: 2 } },
+    { id: 'source.hdmi3', name: 'HDMI 3', mark: true, brand: 'hdmi', source: { type: 'HDMI', number: 3 } },
+    { id: 'source.hdmi4', name: 'HDMI 4', mark: true, brand: 'hdmi', source: { type: 'HDMI', number: 4 } }
+  ];
+  var SOURCES = SOURCE_APPS.map(function (a) { return a.id; });
+  var PRIMARY = PRIMARY_APPS.map(function (a) { return a.id; }), APPS = PRIMARY_APPS.concat(SOURCE_APPS), ALPHA = [];
+  var DEFAULT_HOME = ['source.tv'].concat(PRIMARY.slice(0, CAP - 1));
   var WALLS = window.CleanFrameWallpapers || [{ id: 'misty', name: 'Misty coast', tone: 'light', ut: { tr: 'mist', br: 'mist' }, frostVeil: .20 }];
   var ADAPTIVE_INK = window.CleanFrameAdaptiveInk || {};
   WALLS.forEach(function (w) { w.ut = w.ut || { tr: 'light', br: 'light' }; w.frostVeil = w.frostVeil || .12; });
@@ -339,7 +349,7 @@
       if (!app(id) && id.indexOf('.') > 0) APPS.push({ id: id, appId: id, name: id.split('.').pop(), mark: false });
       if (app(id)) h.push(id);
     });
-    if (!h.length) h = PRIMARY.slice();
+    if (!h.length) h = DEFAULT_HOME.slice();
     (Array.isArray(s.recent) ? s.recent : []).forEach(function (id) { if (safeId(id) && app(id) && h.indexOf(id) < 0 && recent.indexOf(id) < 0 && recent.length < 5) recent.push(id); });
     return {
       bg: pick(modern.bg, LOOK_VALUES.bg, legacyList ? 'dark' : 'photo'), layout: pick(modern.layout, LOOK_VALUES.layout, legacyList ? 'list' : 'dock'),
@@ -358,7 +368,7 @@
     out.appRecords = [];
     c.home.concat(c.recent).forEach(function (key) {
       var a = app(key);
-      if (a && PRIMARY.indexOf(key) < 0 && !out.appRecords.some(function (r) { return r.id === key; })) out.appRecords.push({ id: a.id, appId: a.appId, name: a.name, brand: a.brand || '', icon: a.icon || '' });
+      if (a && PRIMARY.indexOf(key) < 0 && SOURCES.indexOf(key) < 0 && !out.appRecords.some(function (r) { return r.id === key; })) out.appRecords.push({ id: a.id, appId: a.appId, name: a.name, brand: a.brand || '', icon: a.icon || '' });
     });
     return out;
   }
@@ -462,7 +472,7 @@
     if (!a || busy) return;
     if (S.c.home.indexOf(id) >= 0) { c = next(S.c.home.slice(), S.c.recent.slice()); c.lastApp = id; write(c, 'Last app'); }
     S.press = id; S.lastLaunch = a.name;
-    perform(a.name, function (done) { FrameDevice.launchApp(a.appId, done); });
+    perform(a.name, function (done) { if (a.source) FrameDevice.watch(a.source.type, a.source.number, done); else FrameDevice.launchApp(a.appId, done); });
   }
   function refreshCatalog() {
     var request, oldFocus;
@@ -484,6 +494,7 @@
         a.name = PRIMARY.indexOf(id) >= 0 ? PRIMARY_APPS[PRIMARY.indexOf(id)].name : String(entry.name).slice(0, 160);
         ALPHA.push(id);
       });
+      SOURCES.forEach(function (id) { ALPHA.push(id); });
       ALPHA.sort(function (a, b) { return app(a).name.toLowerCase().localeCompare(app(b).name.toLowerCase()); });
       catalog.loaded = true; catalog.error = null; catalog.revision++;
       if (top().id === 'apps' && oldFocus && ALPHA.indexOf(oldFocus) >= 0) top().f.i = ALPHA.indexOf(oldFocus);

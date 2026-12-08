@@ -161,3 +161,25 @@ test('unknown and invalid ports cannot be substituted and a newer request cancel
   h.sourceRequests[0].ok(video); assert.equal(h.changes.length, 0);
   h.sourceRequests[1].ok(video); assert.equal(h.changes[0].source.number, 2);
 });
+
+test('Live TV switches to the reported tuner, then opens the viewer', () => {
+  const h = harness(), results = [];
+  const tuner = { type: 'TV', number: 1 };
+  h.device.watch('TV', 1, error => results.push(error));
+  h.sourceRequests[0].ok({ connected: [tuner], disconnected: video.disconnected });
+  assert.equal(h.changes[0].source, tuner);
+  h.changes[0].ok(tuner); assert.equal(results.length, 0);
+  assert.equal(h.launches[0].id, 'org.tizen.tv-viewer');
+  h.launches[0].ok(); assert.deepEqual(results, [null]);
+});
+test('watching the active source skips setSource; a missing source is an error', () => {
+  const h = harness(), results = [];
+  h.device.watch('HDMI', 2, error => results.push(error));
+  h.sourceRequests[0].ok(video);
+  assert.equal(h.changes.length, 0); assert.equal(h.launches[0].id, 'org.tizen.tv-viewer');
+  h.launches[0].ok(); assert.deepEqual(results, [null]);
+  const m = harness(), missing = [];
+  m.device.watch('TV', 1, error => missing.push(error));
+  m.sourceRequests[0].ok(video);
+  assert.match(missing[0].message, /Live TV is not available/); assert.equal(m.launches.length, 0);
+});
