@@ -41,7 +41,7 @@ class ToolTests(unittest.TestCase):
         settings = load_settings(self.root)
         self.assertEqual(settings['profile'], 'FrameHome')
         self.assertEqual(settings['sdk_path'], self.root / '.local/tizen-sdk')
-        self.assertEqual(settings['identity']['app_id'], 'nClrkHome1.FrameHome')
+        self.assertEqual(settings['identity']['app_id'], 'LuscoHome1.Home')
         self.assertIsNone(settings['password_file'])
         password = self.password('.local/certificates/private/certificate-password.txt')
         self.assertEqual(load_settings(self.root)['password_file'], password)
@@ -113,7 +113,7 @@ class ToolTests(unittest.TestCase):
         write_widget_archive(output, root=self.root, include_private=False, identity=identity)
         with zipfile.ZipFile(output) as archive:
             self.assertEqual(manifest_identity(archive.read('config.xml')), identity)
-            expected = original.replace(b'nClrkHome1.FrameHome', b'AbCdEf1234.MyHome').replace(b'nClrkHome1', b'AbCdEf1234')
+            expected = original.replace(b'LuscoHome1.Home', b'AbCdEf1234.MyHome').replace(b'LuscoHome1', b'AbCdEf1234')
             self.assertEqual(archive.read('config.xml'), expected)
             self.assertFalse(any('password' in name for name in archive.namelist()))
         self.assertEqual((self.root / 'app/config.xml').read_bytes(), original)
@@ -274,7 +274,7 @@ with zipfile.ZipFile(target, 'a') as archive:
     def test_public_check_reads_index_and_history(self):
         for name in ['scripts/check-public.py', 'scripts/font_assets.py', 'scripts/local_config.py', 'scripts/private_files.py',
                      'app/assets/fonts/SOURCES.json', 'app/assets/manrope.woff2', 'app/assets/manrope-OFL.txt',
-                     'app/assets/fonts/geist/OFL.txt', 'app/assets/fonts/newsreader/OFL.txt']:
+                     'app/assets/fonts/geist/OFL.txt', 'app/assets/fonts/newsreader/OFL.txt', 'app/assets/fonts/allo/OFL.txt']:
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b'[]' if name.endswith('SOURCES.json') else (ROOT / name).read_bytes())

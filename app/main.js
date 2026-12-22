@@ -24,13 +24,9 @@
     { id: 'PvWgqxV3Xa.YouTubeTV', name: 'YouTube TV', mark: true, brand: 'youtubetv', appId: 'PvWgqxV3Xa.YouTubeTV' },
     { id: 'gzcc4LRFBF.Peacock', name: 'Peacock', mark: false, appId: 'gzcc4LRFBF.Peacock' }
   ];
-  // TV sources shown like apps. This TV reports an antenna tuner (TV 1) and HDMI 1-4.
+  // The antenna tuner, shown like an app. HDMI ports use the discovered inputs below.
   var SOURCE_APPS = [
-    { id: 'source.tv', name: 'Live TV', mark: true, brand: 'livetv', source: { type: 'TV', number: 1 } },
-    { id: 'source.hdmi1', name: 'HDMI 1', mark: true, brand: 'hdmi', source: { type: 'HDMI', number: 1 } },
-    { id: 'source.hdmi2', name: 'HDMI 2', mark: true, brand: 'hdmi', source: { type: 'HDMI', number: 2 } },
-    { id: 'source.hdmi3', name: 'HDMI 3', mark: true, brand: 'hdmi', source: { type: 'HDMI', number: 3 } },
-    { id: 'source.hdmi4', name: 'HDMI 4', mark: true, brand: 'hdmi', source: { type: 'HDMI', number: 4 } }
+    { id: 'source.tv', name: 'Live TV', mark: true, brand: 'livetv', source: { type: 'TV', number: 1 } }
   ];
   var SOURCES = SOURCE_APPS.map(function (a) { return a.id; });
   var PRIMARY = PRIMARY_APPS.map(function (a) { return a.id; }), APPS = PRIMARY_APPS.concat(SOURCE_APPS), ALPHA = [];
@@ -44,9 +40,12 @@
     { id: '60', name: 'Every hour', min: 60 }
   ];
   var KEY = 'cleanframe.home.v1', storageOk = true, catalog = { loading: false, loaded: false, error: null, request: 0, revision: 0 };
+  var INPUTS = [], inputScan = { loading: false, request: 0 };
   var QA = window.ShoreQA = { minuteMs: window.ShoreQA && window.ShoreQA.minuteMs || 60000 };
   var FONTS = {
     manrope: { name: 'Manrope', family: 'Manrope', display: 600, ui: 500, clock: 500 },
+    allo: { name: 'Allo Sharp', family: 'Allo', display: 420, ui: 380, clock: 380 },
+    allofriendly: { name: 'Allo Friendly', family: 'Allo', display: 420, ui: 380, clock: 380 },
     montreal: { name: 'Neue Montreal', family: 'Study Montreal', display: 300, ui: 400, clock: 300 },
     mori: { name: 'Mori', family: 'Study Mori', display: 200, ui: 400, clock: 200 },
     pangram: { name: 'Pangram Sans', family: 'Study Pangram', display: 300, ui: 400, clock: 300 },
@@ -54,15 +53,26 @@
     newsreader: { name: 'Newsreader', family: 'Study Newsreader', display: 400, ui: 400, clock: 400 }
   };
   var PRIVATE_FONTS = window.CleanFramePrivateFontIDs || [], fontMetrics = {}, unavailableFonts = {}, widthCache = {}, fontRevision = 0, fontsReady = false;
-  var LOOK_VALUES = { bg: ['dark', 'light', 'photo'], layout: ['list', 'dock'], apps: ['icons', 'both', 'text'], font: Object.keys(FONTS).filter(function (id) { return id === 'manrope' || PRIVATE_FONTS.indexOf(id) >= 0; }), controls: ['icons', 'both', 'text'], focus: ['type', 'glass'], material: ['soft', 'frost', 'tint'] };
-  var LOOK_NAMES = { bg: 'Background', layout: 'Layout', apps: 'Apps', font: 'Font', controls: 'Home controls', focus: 'Focus', material: 'Material' };
-  var VALUE_NAMES = { dark: 'Dark', light: 'Light', photo: 'Photo', list: 'List', dock: 'Dock', type: 'Type', glass: 'Glass', soft: 'Soft', frost: 'Frost', tint: 'Clear tint', icons: 'Icons', both: 'Icons and text', text: 'Text' };
-  var UTIL = { dash: ['Dashboard', 'home'], apps: ['All apps', 'apps'], arrange: ['Arrange', 'arrange'], settings: ['Settings', 'settings'] };
+  var LOOK_VALUES = {
+    bg: ['dark', 'light', 'photo'], layout: ['list', 'dock', 'horizon'], apps: ['icons', 'both', 'text'], controls: ['icons', 'both', 'text'],
+    focus: ['type', 'glass', 'solid'], material: ['soft', 'frost', 'tint'], title: ['below', 'above'],
+    frame: ['off', 'slim', 'wide'], border: ['paper', 'sand', 'charcoal'], idle: ['off', '20', '60', '300'],
+    brightness: ['55', '70', '85', '100']
+  };
+  fontChoices();
+  var LOOK_NAMES = { bg: 'Background', layout: 'Layout', apps: 'App display', font: 'Typography', controls: 'Home controls', focus: 'Focus', material: 'Material', frame: 'Inset', border: 'Frame colour', idle: 'Hide controls', brightness: 'Idle brightness', title: 'App name', wall: 'Wallpaper', mode: 'Rotation' };
+  var VALUE_NAMES = {
+    dark: 'Dark', light: 'Light', photo: 'Photo', list: 'List', dock: 'Dock', horizon: 'Horizon', type: 'Type', glass: 'Glass', solid: 'Solid',
+    soft: 'Soft', frost: 'Frost', tint: 'Clear tint', icons: 'Icons', both: 'Icons and text', text: 'Text', below: 'Below', above: 'Above',
+    off: 'Off', slim: 'Slim', wide: 'Wide', paper: 'Paper', sand: 'Sand', charcoal: 'Charcoal', '20': '20 s', '60': '1 min', '300': '5 min'
+  };
+  var UTIL = { dash: ['Dashboard', 'home'], apps: ['All apps', 'apps'], inputs: ['Inputs', 'inputs'], settings: ['Settings', 'settings'] };
   var MSG = {
     leave: { title: 'Leave Home?', line: 'Open Samsung Home?', note: '', actions: [['stay', 'Stay'], ['samsung', 'Samsung Home']] }
   };
   var SVG = {
     dash: '<rect x="3.5" y="4.5" width="7" height="8" rx="1.6"/><rect x="13.5" y="4.5" width="7" height="5" rx="1.6"/><rect x="3.5" y="15.5" width="7" height="4" rx="1.6"/><rect x="13.5" y="12.5" width="7" height="7" rx="1.6"/>',
+    inputs: '<path d="M3 8h18v5l-3 4H6l-3-4Z"/><path d="M8 11.5h8"/>',
     art: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="9.8" r="1.5"/><path d="m4.5 17.5 4.5-4.5 3 3 2.5-2.5 5 5"/>',
     apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
     arrange: '<path d="M4 8.5h14M15 5.5l3 3-3 3M20 15.5H6M9 12.5l-3 3 3 3"/>',
@@ -84,7 +94,7 @@
   var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var S = {
     variant: 'B', geom: 'broad', c: null, stack: null,
-    sel: null, selIdx: 0, lastUtil: 0, appsFocus: null, settingsFocus: 'background', appearanceFocus: 'bg', detailFocus: {},
+    sel: null, selIdx: 0, lastUtil: 0, appsFocus: null, settingsFocus: 'layout', appearanceFocus: 'bg', detailFocus: {},
     undo: [], removedAt: {}, note: null, err: null,
     writes: 0, failed: 0, log: [], logN: 0, lastLaunch: null, press: null,
     wallShown: null, wallPending: null, wallError: null,
@@ -96,15 +106,54 @@
     for (var i = 0; i < list.length; i++) if (list[i].toLowerCase() === v) return list[i];
     return fallback;
   }
-  function lookOf(c) { return { bg: c.bg, wall: c.wall, layout: c.layout, apps: c.apps, font: c.font, controls: c.controls, focus: c.focus, material: c.material }; }
-  function materialApplies(c) { c = c || S.c; return c.bg === 'photo' && (c.layout === 'dock' || c.focus === 'glass'); }
+  function lookOf(c) {
+    var look = { wall: c.wall };
+    Object.keys(LOOK_VALUES).forEach(function (key) { look[key] = c[key]; });
+    return look;
+  }
+  function materialApplies(c) { c = c || S.c; return c.bg === 'photo' && (c.layout === 'dock' || (c.layout === 'list' && c.focus === 'glass')); }
 
   /* ---------- Helpers ---------- */
   function app(id) { for (var i = 0; i < APPS.length; i++) if (APPS[i].id === id) return APPS[i]; return null; }
+  /* HDMI inputs reported by the TV can be pinned like apps. Their IDs contain no dot, so they never fall back to a native app ID. */
+  function inputId(id) { return typeof id === 'string' && /^hdmi-\d+$/.test(id); }
+  function inputPort(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 99 && Math.floor(n) === n; }
+  /* Owner-chosen device types label HDMI ports; the TV reports only type and port number. [id, name, icon]. */
+  var DEVICE_TYPES = [['hdmi', '', 'device-hdmi'], ['appletv', 'Apple TV', 'appletv'], ['playstation', 'PlayStation', 'playstation'],
+    ['xbox', 'Xbox', 'device-console'], ['switch', 'Nintendo Switch', 'device-handheld'], ['console', 'Games console', 'device-console'],
+    ['settop', 'Cable box', 'device-settop'], ['disc', 'Blu-ray player', 'device-disc'], ['computer', 'Computer', 'device-computer'],
+    ['stick', 'Streaming stick', 'device-stick'], ['soundbar', 'Soundbar', 'device-soundbar']];
+  var DEVICES = {};
+  function deviceType(id) { for (var i = 0; i < DEVICE_TYPES.length; i++) if (DEVICE_TYPES[i][0] === id) return DEVICE_TYPES[i]; return DEVICE_TYPES[0]; }
+  function portDevice(n) { return deviceType(DEVICES.hasOwnProperty(String(n)) ? DEVICES[String(n)] : 'hdmi'); }
+  function portName(n) { return portDevice(n)[1] || 'HDMI ' + n; }
+  function labelInput(a) {
+    var d = portDevice(a.input);
+    a.name = (d[1] ? d[1] + ' · ' : '') + 'HDMI ' + a.input;
+    a.brand = d[2]; a.mark = true; return a;
+  }
+  function inputApp(n) {
+    var id = 'hdmi-' + n, a = app(id);
+    if (!a) { a = { id: id, appId: id, input: n }; APPS.push(a); }
+    return labelInput(a);
+  }
+  function cleanDevices(raw) {
+    var out = {};
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) Object.keys(raw).slice(0, 100).forEach(function (key) {
+      if (/^\d{1,2}$/.test(key) && typeof raw[key] === 'string' && raw[key] !== 'hdmi' && deviceType(raw[key])[0] === raw[key]) out[key] = raw[key];
+    });
+    return out;
+  }
+  /* Our 0.7.0 build pinned HDMI ports as source.hdmiN; keep those Home items as inputs. */
+  function migrateInput(id) {
+    var m = /^source\.hdmi(\d{1,2})$/.exec(id);
+    return m ? inputApp(Number(m[1])).id : id;
+  }
+  function isInput(a) { return !!a && a.input !== undefined; }
   function wall(id) { for (var i = 0; i < WALLS.length; i++) if (WALLS[i].id === id) return WALLS[i]; return null; }
   function wallIndex(id) { for (var i = 0; i < WALLS.length; i++) if (WALLS[i].id === id) return i; return 0; }
-  function frostClass(w) { var i = [.12, .20, .30, .36, .44].indexOf(w.frostVeil); return i > 0 ? ' fv-' + (i + 1) : ''; }
-  function wallClasses(w) { return frostClass(w) + (w.listColumn ? ' lc-' + w.listColumn : '') + (w.dockQuiet ? ' db-quiet' : '') + (w.clockMist ? ' tl-mist' : ''); }
+  function frostClass(w) { var i = [.12, .20, .30, .36, .44, .50].indexOf(w.frostVeil); return i > 0 ? ' fv-' + (i + 1) : ''; }
+  function wallClasses(w) { return frostClass(w) + (w.listColumn ? ' lc-' + w.listColumn : '') + (w.dockQuiet ? ' db-quiet' : '') + (w.clockMist ? ' tl-mist' : '') + (w.clockInset ? ' clock-inset' : ''); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function without(list, id) { return list.filter(function (x) { return x !== id; }); }
   function same(a, b) { if (a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
@@ -320,7 +369,14 @@
     });
   }
   function setHTML(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
-  function attrs(el, z, i, action) { el.setAttribute('data-z', z); el.setAttribute('data-i', String(i)); el.setAttribute('data-action', action); }
+  function attrs(el, z, i, action) {
+    // The preview renders the real app highlight but cannot receive remote actions.
+    if (z === 'app' && top().id !== 'home') {
+      el.removeAttribute('data-z'); el.removeAttribute('data-i'); el.removeAttribute('data-action');
+      return;
+    }
+    el.setAttribute('data-z', z); el.setAttribute('data-i', String(i)); el.setAttribute('data-action', action);
+  }
 
   /* ---------- Saved preferences ---------- */
   function safeId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(id) && ['constructor', 'prototype', '__proto__'].indexOf(id) < 0; }
@@ -340,23 +396,34 @@
   function clean(saved) {
     var s = saved && typeof saved === 'object' ? saved : {}, modern = s.look && typeof s.look === 'object' ? s.look : s;
     var legacyList = s.theme === 'list', h = [], recent = [], records = Array.isArray(s.appRecords) ? s.appRecords : [];
+    DEVICES = cleanDevices(s.devices);
+    APPS.forEach(function (a) { if (isInput(a)) labelInput(a); });
     records.slice(0, 256).forEach(function (a) {
-      if (!a || !safeId(a.id) || !safeId(a.appId) || typeof a.name !== 'string' || !a.name.trim() || app(a.id)) return;
+      // Older builds may have rewritten a pin as a normal app without its port.
+      if (a && inputId(a.id)) {
+        if (inputPort(a.input) && a.id === 'hdmi-' + a.input) inputApp(a.input);
+        return;
+      }
+      if (!a || !safeId(a.id) || !safeId(a.appId) || inputId(a.appId) || typeof a.name !== 'string' || !a.name.trim() || app(a.id)) return;
       APPS.push({ id: a.id, appId: a.appId, name: a.name.slice(0, 160), brand: ['hbomax', 'spotify', 'tubi', 'youtubetv'].indexOf(a.brand) >= 0 ? a.brand : '', mark: ['hbomax', 'spotify', 'tubi', 'youtubetv'].indexOf(a.brand) >= 0, icon: safeIcon(a.icon) });
     });
     (Array.isArray(s.home) ? s.home : Array.isArray(s.dock) ? s.dock : []).forEach(function (id) {
+      id = migrateInput(id);
       if (!safeId(id) || h.indexOf(id) >= 0 || h.length >= CAP) return;
       if (!app(id) && id.indexOf('.') > 0) APPS.push({ id: id, appId: id, name: id.split('.').pop(), mark: false });
       if (app(id)) h.push(id);
     });
     if (!h.length) h = DEFAULT_HOME.slice();
-    (Array.isArray(s.recent) ? s.recent : []).forEach(function (id) { if (safeId(id) && app(id) && h.indexOf(id) < 0 && recent.indexOf(id) < 0 && recent.length < 5) recent.push(id); });
+    (Array.isArray(s.recent) ? s.recent : []).forEach(function (id) { id = migrateInput(id); if (safeId(id) && app(id) && h.indexOf(id) < 0 && recent.indexOf(id) < 0 && recent.length < 5) recent.push(id); });
     return {
       bg: pick(modern.bg, LOOK_VALUES.bg, legacyList ? 'dark' : 'photo'), layout: pick(modern.layout, LOOK_VALUES.layout, legacyList ? 'list' : 'dock'),
+      frame: pick(modern.frame, LOOK_VALUES.frame, 'off'), border: pick(modern.border, LOOK_VALUES.border, 'paper'),
+      title: pick(modern.title, LOOK_VALUES.title, modern.title === 'compact' ? 'above' : 'below'), idle: pick(modern.idle, LOOK_VALUES.idle, 'off'),
+      brightness: pick(modern.brightness, LOOK_VALUES.brightness, '85'),
       apps: pick(modern.apps, LOOK_VALUES.apps, legacyList ? 'text' : 'both'), controls: pick(modern.controls, LOOK_VALUES.controls, 'both'),
       focus: pick(modern.focus, LOOK_VALUES.focus, legacyList ? 'type' : 'glass'), material: pick(modern.material, LOOK_VALUES.material, 'soft'),
       font: pick(modern.font, LOOK_VALUES.font, 'manrope'), wall: wall(modern.wall || s.wallpaper) ? modern.wall || s.wallpaper : WALLS[0].id,
-      home: h, recent: recent, lastApp: h.indexOf(s.lastApp) >= 0 ? s.lastApp : h[0],
+      home: h, recent: recent, lastApp: h.indexOf(migrateInput(s.lastApp)) >= 0 ? migrateInput(s.lastApp) : h[0], devices: DEVICES,
       mode: pick(s.mode, MODES.map(function (m) { return m.id; }), 'fixed')
     };
   }
@@ -368,7 +435,8 @@
     out.appRecords = [];
     c.home.concat(c.recent).forEach(function (key) {
       var a = app(key);
-      if (a && PRIMARY.indexOf(key) < 0 && SOURCES.indexOf(key) < 0 && !out.appRecords.some(function (r) { return r.id === key; })) out.appRecords.push({ id: a.id, appId: a.appId, name: a.name, brand: a.brand || '', icon: a.icon || '' });
+      if (!a || PRIMARY.indexOf(key) >= 0 || SOURCES.indexOf(key) >= 0 || out.appRecords.some(function (r) { return r.id === key; })) return;
+      out.appRecords.push(isInput(a) ? { id: a.id, appId: a.appId, name: a.name, input: a.input } : { id: a.id, appId: a.appId, name: a.name, brand: a.brand || '', icon: a.icon || '' });
     });
     return out;
   }
@@ -382,7 +450,7 @@
   }
   function clearSession() { S.undo = []; S.removedAt = {}; S.note = null; S.err = null; }
   function begin() { S.note = null; }
-  function next(home, recent) { var c = lookOf(S.c); c.home = home; c.recent = recent; c.lastApp = S.c.lastApp; c.mode = S.c.mode; return c; }
+  function next(home, recent) { var c = lookOf(S.c); c.home = home; c.recent = recent; c.lastApp = S.c.lastApp; c.mode = S.c.mode; c.devices = S.c.devices; return c; }
   function snap() { return { home: S.c.home.slice(), recent: S.c.recent.slice() }; }
   function pushRecent(list, id) { return [id].concat(without(list, id)).slice(0, 5); }
   function write(c, label) {
@@ -454,7 +522,7 @@
   }
 
   var busy = false, busyTimer = 0;
-  function release() { busy = false; clearTimeout(busyTimer); S.press = null; }
+  function release() { busy = false; clearTimeout(busyTimer); S.press = null; syncIdle(); }
   function message(title, line, note) {
     push({ id: 'message', msg: 'error', content: { title: title, line: line, note: note || '', actions: [['back', 'Back']] }, f: { b: 0 } });
   }
@@ -472,7 +540,22 @@
     if (!a || busy) return;
     if (S.c.home.indexOf(id) >= 0) { c = next(S.c.home.slice(), S.c.recent.slice()); c.lastApp = id; write(c, 'Last app'); }
     S.press = id; S.lastLaunch = a.name;
-    perform(a.name, function (done) { if (a.source) FrameDevice.watch(a.source.type, a.source.number, done); else FrameDevice.launchApp(a.appId, done); });
+    if (isInput(a)) perform(a.name, function (done) { FrameDevice.setSource(a.input, function (err) { done(err && err.cancelled ? null : err); }); });
+    else if (a.source) perform(a.name, function (done) { FrameDevice.watch(a.source.type, a.source.number, function (err) { done(err && err.cancelled ? null : err); }); });
+    else perform(a.name, function (done) { FrameDevice.launchApp(a.appId, done); });
+  }
+  /* Discovery runs only from the visible editor; failures list no inputs rather than guessed ports. */
+  function refreshInputs() {
+    var request;
+    if (inputScan.loading) return;
+    request = ++inputScan.request; inputScan.loading = true;
+    FrameDevice.sources(function (err, list) {
+      if (request !== inputScan.request) return;
+      inputScan.loading = false;
+      INPUTS = [];
+      if (!err) (list || []).forEach(function (s) { if (s && inputPort(s.number) && INPUTS.indexOf('hdmi-' + s.number) < 0) INPUTS.push(inputApp(s.number).id); });
+      norm(); render();
+    });
   }
   function refreshCatalog() {
     var request, oldFocus;
@@ -486,7 +569,7 @@
       ALPHA = [];
       entries.forEach(function (entry) {
         var id = PRIMARY.indexOf(entry.brand) >= 0 ? entry.brand : entry.appId, a;
-        if (!safeId(id) || !safeId(entry.appId) || ALPHA.indexOf(id) >= 0) return;
+        if (!safeId(id) || !safeId(entry.appId) || inputId(entry.appId) || ALPHA.indexOf(id) >= 0) return;
         a = app(id);
         if (!a) { a = { id: id }; APPS.push(a); }
         a.appId = entry.appId; a.brand = entry.brand || ''; a.mark = !!entry.brand;
@@ -503,7 +586,7 @@
   }
 
   /* ---------- Navigation targets ---------- */
-  function utils() { return ['dash', 'apps', 'settings']; }
+  function utils() { return ['dash', 'apps', 'settings', 'inputs']; }
   /* prev/next run along the apps; out goes to the controls, inn comes back (or to a per-app action). */
   function axes() {
     var v = S.c.layout === 'list';
@@ -512,13 +595,15 @@
   function utilAction(u) {
     if (u === 'dash') perform('Dashboard', FrameDevice.dashboard);
     else if (u === 'apps') openApps();
+    else if (u === 'inputs') openInputs();
     else openSettings();
   }
   function addAppsRoute() { openEditor('home'); }
-  function openSettings() { push({ id: 'settings', f: { id: S.settingsFocus } }); }
+  function openSettings() { push({ id: 'settings', f: { id: S.settingsFocus, head: 0 } }); }
+  var GROUP_AXIS = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', frame: 'frame', rotation: 'mode' };
   function openAppearance(group) {
-    var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus' }[group];
-    var action = S.detailFocus[group] || (axis ? 'choice.' + axis + '.' + S.c[axis] : group === 'rotation' ? 'rotation.' + S.c.mode : 'samsung.home');
+    var axis = GROUP_AXIS[group];
+    var action = S.detailFocus[group] || (axis ? choice(axis, S.c[axis]).action : 'samsung.home');
     push({ id: 'appearance', group: group, f: { action: action } });
   }
   function openMessage(key) { push({ id: 'message', msg: key, f: { b: 0 } }); }
@@ -529,13 +614,13 @@
   function openEditor(origin) {
     var i = ensureSel();
     clearSession();
-    refreshCatalog();
+    refreshCatalog(); refreshInputs();
     push({ id: 'editor', origin: origin, lifted: null, top: 0, otherReturn: { id: otherList()[0] || null, index: 0, top: 0 }, f: { zone: S.c.home.length ? 'home' : 'other', i: Math.max(0, i), part: 'name', h: 1, j: 0 } });
   }
   function openWallpaper() {
     var i = wallIndex(S.c.wall);
     S.err = null; S.wallError = null;
-    push({ id: 'wallpaper', i: i, top: clamp(i - 2, 0, Math.max(0, WALLS.length - WALL_VISIBLE)), f: { zone: 'photo' },
+    push({ id: 'wallpaper', parent: top().id === 'settings' ? 'Settings' : 'Background', i: i, top: clamp(i - 2, 0, Math.max(0, WALLS.length - WALL_VISIBLE)), f: { zone: 'photo' },
       previewTimer: 0, previewDue: null, applyPending: null, failedId: null, failedApply: false, retryBundle: null });
   }
   function isSettingsDetail(t) { return t.id === 'appearance' || t.id === 'wallpaper'; }
@@ -558,6 +643,7 @@
       }
       f.zone = 'apps';
       if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
+      else if (k === 'down') openInputs();
       else if (k === 'back') openMessage('leave');
       else if (!h.length) { if (k === 'ok') addAppsRoute(); }
       else if (k === x.prev && i > 0) setSel(h[i - 1]);
@@ -585,6 +671,7 @@
     }
     f.zone = 'apps';
     if (k === 'up' && i > 0) setSel(h[i - 1]);
+    else if (k === 'left') openInputs();
     else if (k === 'right') { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
     else if (k === 'down' && i < h.length - 1) setSel(h[i + 1]);
     else if (k === 'back') openMessage('leave');
@@ -723,15 +810,24 @@
   /* ---------- B: two-zone Home editor ---------- */
   function otherGroups() {
     var rec = S.c.recent.filter(function (id) { return !onHome(id) && app(id); });
-    return { recent: rec, rest: ALPHA.filter(function (id) { return !onHome(id) && rec.indexOf(id) < 0; }) };
+    function addable(id) { return !onHome(id) && rec.indexOf(id) < 0; }
+    return { recent: rec, rest: ALPHA.filter(addable), inputs: INPUTS.filter(addable) };
   }
-  function otherList() { var o = otherGroups(); return o.recent.concat(o.rest); }
+  function otherList() { var o = otherGroups(); return o.recent.concat(o.rest, o.inputs); }
+  /* Row positions for the addable list. A section heading precedes Recently removed, Inputs, and other apps when recent apps exist. */
+  function otherLayout() {
+    var o = otherGroups(), out = { entries: [], ys: [], headed: [], height: 0 }, y = 0;
+    [['sep-recent', 'Recently removed', o.recent, true], ['sep-rest', 'Other installed apps', o.rest, o.recent.length > 0], ['sep-inputs', 'Inputs', o.inputs, true]].forEach(function (g) {
+      if (!g[2].length) return;
+      if (g[3]) { out.entries.push({ key: g[0], sep: g[1], y: y }); y += ED_SEP; }
+      g[2].forEach(function (id, k) { out.entries.push({ key: id, id: id, y: y }); out.ys.push(y); out.headed.push(g[3] && k === 0); y += ED_ROW; });
+    });
+    out.height = y;
+    return out;
+  }
   function editorCut() { return 5; }
   function editorHomeY(i) { return i * ED_ROW + (i >= editorCut() ? 24 : 0); }
-  function editorOtherY(j) {
-    var o = otherGroups();
-    return j * ED_ROW + (o.recent.length ? ED_SEP : 0) + (o.recent.length && j >= o.recent.length ? ED_SEP : 0);
-  }
+  function editorOtherY(j) { return otherLayout().ys[j] || 0; }
   function rememberOther(t) {
     var list = otherList();
     t.otherReturn = { id: list[t.f.j] || null, index: t.f.j, top: t.top };
@@ -826,60 +922,175 @@
 
   /* ---------- Settings, Layout and messages ---------- */
   function mode() { for (var i = 0; i < MODES.length; i++) if (MODES[i].id === S.c.mode) return MODES[i]; return MODES[0]; }
-  function settingsRows() {
-    var n = S.c.home.length;
-    return [{ id: 'background', label: 'Background', value: S.c.bg === 'photo' ? wall(S.c.wall).name : VALUE_NAMES[S.c.bg] },
-      { id: 'layout', label: 'Layout', value: VALUE_NAMES[S.c.layout] },
-      { id: 'typography', label: 'Typography', value: FONTS[S.c.font].name },
-      { id: 'focus', label: 'Focus', value: VALUE_NAMES[S.c.focus] + (materialApplies() ? ', ' + VALUE_NAMES[S.c.material] : '') },
-      { id: 'editor', label: 'Apps on Home', value: n + (n === 1 ? ' app' : ' apps') },
-      { id: 'samsung', label: 'Samsung', value: 'Home and TV settings' }];
+  // Keep the physical order independent of the current look. Only eligibility changes.
+  var SETTINGS_HEAD = [
+    { key: 'editor', label: 'Apps on Home', icon: 'apps', action: 'settings.editor' },
+    { key: 'samsung', label: 'Samsung', icon: 'tv', action: 'settings.group.samsung' },
+    { key: 'done', label: 'Back to Home', icon: 'home', action: 'settings.done' }
+  ];
+  var SETTINGS_ROWS = [
+    { key: 'layout', axis: 'layout', group: 'layout' },
+    { key: 'apps', axis: 'apps', group: 'layout' },
+    { key: 'title', axis: 'title', group: 'layout' },
+    { key: 'controls', axis: 'controls', group: 'layout' },
+    { key: 'typography', axis: 'font', group: 'typography' },
+    { key: 'focus', axis: 'focus', group: 'focus' },
+    { key: 'material', axis: 'material', group: 'focus' },
+    { key: 'background', axis: 'bg', group: 'background', values: ['photo', 'light', 'dark'] },
+    { key: 'wall', axis: 'wall', group: 'wallpaper', values: WALLS.map(function (w) { return w.id; }) },
+    { key: 'rotation', axis: 'mode', group: 'rotation', values: MODES.map(function (m) { return m.id; }) },
+    { key: 'frame', axis: 'frame', group: 'frame' },
+    { key: 'border', axis: 'border', group: 'frame' },
+    { key: 'idle', axis: 'idle', group: 'frame' },
+    { key: 'brightness', axis: 'brightness', group: 'frame' }
+  ];
+  function settingEnabled(axis) {
+    if (axis === 'apps') return S.c.layout !== 'horizon';
+    if (axis === 'title') return S.c.layout === 'horizon';
+    if (axis === 'material') return materialApplies();
+    if (axis === 'border') return S.c.frame !== 'off';
+    if (axis === 'brightness') return S.c.bg === 'photo' && S.c.idle !== 'off';
+    if (axis === 'wall' || axis === 'mode' || axis === 'idle') return S.c.bg === 'photo';
+    return true;
   }
-  function settingsIds() { return settingsRows().map(function (r) { return r.id; }); }
+  function settingsIndex(rows, id) {
+    for (var i = 0; i < rows.length; i++) if (rows[i].key === id) return i;
+    return -1;
+  }
+  function settingValue(row) {
+    var pending = S.pending && S.pending.quick;
+    return pending && S.pending.target[row.axis] !== undefined ? S.pending.target[row.axis] : S.c[row.axis];
+  }
+  function settingNote(axis) {
+    if (axis === 'layout') return S.c.layout === 'horizon' ? 'Horizon shows icons and the selected app’s name.' : 'Choose Horizon to position the app name.';
+    if (axis === 'bg' && S.c.bg !== 'photo') return 'Choose Photo for wallpapers, rotation and idle dimming.';
+    if (axis === 'focus' && !materialApplies()) {
+      if (S.c.bg !== 'photo') return 'Materials need a Photo background.';
+      return S.c.layout === 'horizon' ? 'Materials are available in Dock and List.' : 'Choose Glass to use a material in List.';
+    }
+    if (axis === 'frame' && S.c.frame === 'off') return 'Choose Slim or Wide to set the frame colour.';
+    if (axis === 'idle' && S.c.idle === 'off') return 'Set a timer to adjust idle brightness.';
+    return '';
+  }
+  function adjustSetting(row, delta) {
+    var values = row.values || LOOK_VALUES[row.axis], patch = {}, value;
+    value = values[(values.indexOf(settingValue(row)) + delta + values.length) % values.length];
+    if (row.axis === 'mode') {
+      applyRotation(value);
+      if (!S.lookError) S.detailFocus.rotation = choice('mode', value).action;
+      return;
+    }
+    // Keep consecutive adjustments together if a font or photo is still loading.
+    if (S.pending && S.pending.quick) {
+      Object.keys(S.pending.patch).forEach(function (key) { patch[key] = S.pending.patch[key]; });
+    }
+    patch[row.axis] = value;
+    setLook(patch, { row: row.axis, quick: true });
+  }
+  function settingsOk(row) {
+    var error = S.lookError, last;
+    if (S.pending) return;
+    if (error) {
+      if (error.row === 'mode') applyRotation(error.patch.mode);
+      else setLook(error.patch, { row: error.row, quick: true });
+      return;
+    }
+    if (row.key === 'editor') openEditor('settings');
+    else if (row.key === 'samsung') openAppearance('samsung');
+    else if (row.axis === 'wall') openWallpaper();
+    else {
+      // Open the matching row, even after visiting another option in the same panel.
+      last = S.detailFocus[row.group];
+      if (!last || last.indexOf(choicePrefix(row.axis)) !== 0) S.detailFocus[row.group] = choice(row.axis, S.c[row.axis]).action;
+      openAppearance(row.group);
+      if (row.axis === 'mode') top().fromSettings = true;
+    }
+  }
   V.settings = {
     sheet: true,
-    norm: function (t) { var ids = settingsIds(); if (ids.indexOf(t.f.id) < 0) t.f.id = ids[0]; },
-    key: function (t, k) {
-      var ids = settingsIds(), i = Math.max(0, ids.indexOf(t.f.id));
-      if (k === 'up' && i > 0) i--;
-      else if (k === 'down' && i < ids.length - 1) i++;
-      else if (k === 'back') { pop(); return; }
-      t.f.id = ids[i]; S.settingsFocus = ids[i];
-      if (k === 'ok') settingsOk(ids[i]);
+    norm: function (t) {
+      var head = settingsIndex(SETTINGS_HEAD, t.f.id), row = SETTINGS_ROWS[settingsIndex(SETTINGS_ROWS, t.f.id)];
+      if (head >= 0) { t.f.head = head; return; }
+      // A full options panel can disable its originating row.
+      if (!row) t.f.id = 'layout';
+      else if (!settingEnabled(row.axis)) {
+        if (row.axis === 'brightness' && S.c.bg === 'photo') t.f.id = 'idle';
+        else if (row.axis === 'wall' || row.axis === 'mode' || row.axis === 'idle' || row.axis === 'brightness') t.f.id = 'background';
+        else t.f.id = row.group;
+      }
+      S.settingsFocus = t.f.id;
     },
-    point: function (t, z, i, id) { if (z === 'row' && id) { t.f.id = id; this.key(t, 'ok'); } }
+    key: function (t, k) {
+      var f = t.f, i = settingsIndex(SETTINGS_ROWS, f.id), inHead = i < 0, step;
+      if (k === 'back' || (k === 'ok' && f.id === 'done')) { detailBack(); return; }
+      if (k === 'ok') { settingsOk(inHead ? SETTINGS_HEAD[f.head] : SETTINGS_ROWS[i]); return; }
+      if (k === 'left' || k === 'right') {
+        step = k === 'left' ? -1 : 1;
+        if (!inHead) { adjustSetting(SETTINGS_ROWS[i], step); return; }
+        f.id = SETTINGS_HEAD[clamp(f.head + step, 0, SETTINGS_HEAD.length - 1)].key;
+      } else if (k === 'up' || k === 'down') {
+        if (inHead && k === 'up') return;
+        step = k === 'up' ? -1 : 1;
+        do { i += step; } while (SETTINGS_ROWS[i] && !settingEnabled(SETTINGS_ROWS[i].axis));
+        if (i < 0) f.id = SETTINGS_HEAD[f.head].key;
+        else if (SETTINGS_ROWS[i]) f.id = SETTINGS_ROWS[i].key;
+      }
+      S.err = null; S.lookError = null;
+    },
+    point: function (t, z, i, id) {
+      var row = SETTINGS_ROWS[settingsIndex(SETTINGS_ROWS, id)];
+      if (z === 'head') {
+        if (settingsIndex(SETTINGS_HEAD, id) < 0) return;
+      } else if ((z !== 'row' && z !== 'step') || !row || !settingEnabled(row.axis)) return;
+      if (t.f.id !== id) { S.err = null; S.lookError = null; }
+      t.f.id = id;
+      this.norm(t);
+      this.key(t, z === 'step' ? (i < 0 ? 'left' : 'right') : 'ok');
+    }
   };
-  function settingsOk(id) {
-    if (id === 'editor') openEditor('settings');
-    else openAppearance(id);
-  }
-  var DETAIL_NAMES = { background: 'Background', layout: 'Layout', typography: 'Typography', focus: 'Focus', rotation: 'Rotation', samsung: 'Samsung', inputs: 'Inputs' };
+  var DETAIL_NAMES = { background: 'Background', layout: 'Layout', frame: 'Frame and idle', typography: 'Typography', focus: 'Focus', rotation: 'Rotation', samsung: 'Samsung', inputs: 'Inputs', device: 'Device type' };
+  function choicePrefix(axis) { return axis === 'mode' ? 'rotation.' : 'choice.' + axis + '.'; }
   function choice(axis, value, disabled) {
-    return { action: axis === 'mode' ? 'rotation.' + value : 'choice.' + axis + '.' + value, axis: axis, value: value, disabled: !!disabled,
-      label: axis === 'font' ? FONTS[value].name : axis === 'mode' ? MODES.filter(function (m) { return m.id === value; })[0].name : value === 'both' ? 'Both' : VALUE_NAMES[value] };
+    return { action: choicePrefix(axis) + value, axis: axis, value: value, disabled: !!disabled,
+      label: axis === 'brightness' ? value + '%' : axis === 'font' ? FONTS[value].name : axis === 'mode' ? MODES.filter(function (m) { return m.id === value; })[0].name : value === 'both' ? 'Both' : VALUE_NAMES[value] };
   }
   function detailSections(t) {
-    var flat = S.c.bg !== 'photo', inactive = !materialApplies();
+    var flat = S.c.bg !== 'photo', inactive = !settingEnabled('material');
     function options(axis, values, disabled) { return values.map(function (value) { return choice(axis, value, disabled); }); }
-    if (t.group === 'inputs') return [{ id: 'inputs', title: '', items: t.inputs.length ? t.inputs.map(function (input) {
-      return { action: 'input.' + input.number, label: input.name, description: input.active ? 'Active' : input.connected ? 'Connected' : 'Disconnected — may be asleep' };
-    }) : [{ action: 'inputs.retry', label: t.loading ? 'Loading inputs…' : 'Try again', disabled: t.loading }],
-      reason: t.inputError || (!t.loading && !t.inputs.length ? 'No HDMI inputs were reported by this TV.' : '') }];
+    /* One row per port: OK switches; Right reaches its Device button. */
+    if (t.group === 'inputs') return t.inputs.length ? t.inputs.map(function (input, k) {
+      var named = portDevice(input.number)[1], state = input.active ? 'Active' : input.connected ? 'Connected' : 'Disconnected';
+      return { id: 'inputs', title: '', horizontal: true, reason: k === t.inputs.length - 1 ? 'A disconnected input may have a sleeping device.' : '', items: [
+        { action: 'input.' + input.number, label: portName(input.number), mark: portDevice(input.number)[2], description: named ? input.name + ' · ' + state : state },
+        { action: 'inputs.device.' + input.number, label: 'Device', aria: 'Choose the device on ' + input.name, compact: true }] };
+    }) : [{ id: 'inputs', title: '', items: [{ action: 'inputs.retry', label: t.loading ? 'Loading inputs…' : 'Try again', disabled: t.loading }],
+      reason: t.inputError || (!t.loading ? 'No HDMI inputs were reported by this TV.' : '') }];
+    if (t.group === 'device') return [{ id: 'device', title: '', items: DEVICE_TYPES.map(function (d) {
+      return { action: 'device.' + d[0], label: d[1] || 'HDMI ' + t.port, mark: d[2], checked: portDevice(t.port)[0] === d[0] };
+    }) }];
     if (t.group === 'background') return [
       { id: 'bg', title: 'Background type', items: options('bg', ['photo', 'light', 'dark']) },
       { id: 'wall', title: 'Wallpaper', items: [{ action: 'background.wallpaper', label: wall(S.c.wall).name, thumbnail: true, disabled: flat }] },
       { id: 'rotation', title: 'Rotation', items: [{ action: 'background.rotation', label: mode().name, disabled: flat }], reason: flat ? 'Choose Photo to use wallpaper and rotation.' : '' }
     ];
+    if (t.group === 'frame') return [
+      { id: 'frame', title: 'Inset', horizontal: true, items: options('frame', LOOK_VALUES.frame) },
+      { id: 'border', title: 'Frame colour', horizontal: true, items: options('border', LOOK_VALUES.border, !settingEnabled('border')) },
+      { id: 'idle', title: 'Hide controls after', horizontal: true, items: options('idle', LOOK_VALUES.idle, flat) },
+      { id: 'brightness', title: 'Idle brightness', horizontal: true, items: options('brightness', LOOK_VALUES.brightness, !settingEnabled('brightness')),
+        reason: flat ? 'Choose Photo to hide controls when idle.' : S.c.idle === 'off' ? 'Set a timer to dim the artwork.' : 'Only the artwork and frame dim. Press a direction or OK to wake Home.' }
+    ];
     if (t.group === 'layout') return [
-      { id: 'layout', title: 'Layout', horizontal: true, items: options('layout', ['list', 'dock']) },
-      { id: 'apps', title: 'App display', horizontal: true, items: options('apps', ['text', 'icons', 'both']) },
+      { id: 'layout', title: 'Layout', horizontal: true, items: options('layout', LOOK_VALUES.layout) },
+      { id: 'apps', title: 'App display', horizontal: true, items: options('apps', ['text', 'icons', 'both'], !settingEnabled('apps')) },
+      { id: 'title', title: 'App name', horizontal: true, items: options('title', LOOK_VALUES.title, !settingEnabled('title')) },
       { id: 'controls', title: 'Home controls', horizontal: true, items: options('controls', ['text', 'icons', 'both']) }
     ];
     if (t.group === 'typography') return [{ id: 'font', title: '', items: options('font', LOOK_VALUES.font) }];
     if (t.group === 'focus') return [
-      { id: 'focus', title: 'Focus style', horizontal: true, items: options('focus', ['type', 'glass']) },
+      { id: 'focus', title: 'Focus style', horizontal: true, items: options('focus', LOOK_VALUES.focus) },
       { id: 'material', title: 'Material', horizontal: true, items: options('material', ['soft', 'frost', 'tint'], inactive),
-        reason: inactive ? flat ? 'Materials are available with a Photo background.' : 'Choose Glass focus or the Dock layout to use materials.' : '' }
+        reason: inactive ? flat ? 'Materials are available with a Photo background.' : 'Materials apply to Dock or List with Glass focus.' : '' }
     ];
     if (t.group === 'rotation') return [{ id: 'mode', title: '', items: options('mode', MODES.map(function (m) { return m.id; }), flat),
       reason: flat ? 'Choose Photo in Background to use rotation.' : 'Timed changes pause while Settings or another panel is open.' }];
@@ -890,7 +1101,7 @@
     ] }];
   }
   function detailRows(t) {
-    var rows = [[{ action: 'settings.back', label: t.group === 'rotation' ? 'Background' : t.group === 'inputs' ? 'Samsung' : 'Settings' }]];
+    var rows = [[{ action: 'settings.back', label: parentName(t) }]];
     detailSections(t).forEach(function (section) {
       var enabled = section.items.filter(function (item) { return !item.disabled; });
       if (section.horizontal && enabled.length) rows.push(enabled);
@@ -919,21 +1130,45 @@
     if (!write(c, 'Wallpaper rotation')) S.lookError = { type: 'save', patch: { mode: value }, row: 'mode', transient: false };
   }
   function loadInputs(t) {
+    var opening = !t.inputs.length;
     t.loading = true; t.inputError = null;
     FrameDevice.sources(function (err, list) {
       if (top() !== t) return;
-      t.loading = false; t.inputs = list || []; t.inputError = err ? err.message : null; after();
+      t.loading = false; t.inputs = list || []; t.inputError = err ? err.message : null;
+      // Only Back is available during discovery. Restore the port when results arrive.
+      if (opening) {
+        t.f.action = (S.detailFocus.inputs || 'inputs.retry').replace('inputs.device.', 'input.');
+        t.f.column = 0;
+      }
+      after();
     });
   }
   function openInputs() {
-    openAppearance('inputs'); var t = top(); t.inputs = []; loadInputs(t);
+    var fromHome = top().id === 'home';
+    openAppearance('inputs'); var t = top();
+    t.fromHome = fromHome; t.inputs = []; loadInputs(t);
   }
+  function openDevice(port) { push({ id: 'appearance', group: 'device', port: port, f: { action: 'device.' + portDevice(port)[0] } }); }
+  function setDevice(port, type) {
+    var c, devices = {}, key = String(port);
+    S.err = null; S.lookError = null;
+    if (portDevice(port)[0] === type) return;
+    Object.keys(DEVICES).forEach(function (k) { devices[k] = DEVICES[k]; });
+    if (type === 'hdmi') delete devices[key]; else devices[key] = type;
+    c = next(S.c.home.slice(), S.c.recent.slice()); c.devices = devices;
+    if (!write(c, 'Input device')) { S.lookError = { type: 'save', patch: {}, row: 'device', device: { port: port, type: type } }; return; }
+    DEVICES = devices;
+    APPS.forEach(function (a) { if (isInput(a)) labelInput(a); });
+    catalog.revision++;
+  }
+  function parentName(t) { return t.group === 'rotation' ? (t.fromSettings ? 'Settings' : 'Background') : t.group === 'inputs' ? (t.fromHome ? 'Home' : 'Samsung') : t.group === 'device' ? 'Inputs' : 'Settings'; }
   function detailBack() { cancelLook(); S.err = null; pop(); FrameDevice.cancelSource(); }
   function detailOk(t, item) {
     var patch = {}, error = S.lookError;
     if (item.action === 'settings.back') { detailBack(); return; }
     if (item.disabled || S.pending) return;
     if (item.action === 'settings.retry') {
+      if (error && error.device) { setDevice(error.device.port, error.device.type); return; }
       if (error && error.patch[error.row] !== undefined) detailFocus(t, choice(error.row, error.patch[error.row]), 0);
       if (error && error.row === 'mode') applyRotation(error.patch.mode);
       else if (error) setLook(error.patch, { row: error.row });
@@ -945,6 +1180,8 @@
     else if (item.action === 'samsung.settings') perform('TV settings', FrameDevice.settings);
     else if (item.action === 'samsung.inputs') openInputs();
     else if (item.action === 'inputs.retry') loadInputs(t);
+    else if (item.action.indexOf('inputs.device.') === 0) openDevice(Number(item.action.slice(14)));
+    else if (item.action.indexOf('device.') === 0) setDevice(t.port, item.action.slice(7));
     else if (item.action.indexOf('input.') === 0) perform(item.label, function (done) {
       FrameDevice.setSource(Number(item.action.slice(6)), function (err) {
         t.refreshInputs = true;
@@ -955,10 +1192,10 @@
   V.appearance = {
     norm: function (t) {
       var rows = detailRows(t), exists = false, applied = null;
-      var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', rotation: 'mode' }[t.group];
+      var axis = GROUP_AXIS[t.group];
       rows.forEach(function (items) { items.forEach(function (item) {
         if (item.action === t.f.action) exists = true;
-        if (item.axis === axis && item.value === S.c[axis]) applied = item;
+        if (axis && item.axis === axis && item.value === S.c[axis]) applied = item;
       }); });
       if (!exists) detailFocus(t, applied || (rows[1] || rows[0])[0], 0);
       if (t.f.column === undefined) t.f.column = detailLocation(t).column;
@@ -1000,6 +1237,7 @@
   /* ---------- Dispatch ---------- */
   function norm() { var t = top(), v = V[t.id]; if (v.norm) v.norm(t); }
   function press(k) {
+    if (wakeHome()) return;
     norm();
     var t = top();
     V[t.id].key(t, k);
@@ -1011,6 +1249,7 @@
   /* ---------- Rendering ---------- */
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), homeEl = $('home'), caption = $('caption'), utilsEl = $('utils');
+  var horizonRow = $('horizonRow'), horizonFocus = $('horizonFocus'), horizonName = $('horizonName');
   var utilFocusLabel = $('utilFocusLabel'), utilFocusKey = '', appFocusName = $('appFocusName');
   var dock = $('dock'), shelf = $('shelf'), track = $('track'), plate = $('plate'), matScrim = $('matScrim'), dockEmpty = $('dockEmpty');
   var cueL = $('cueL'), cueR = $('cueR'), dockAction = $('dockAction');
@@ -1020,7 +1259,7 @@
   var phPlates = [phPlate, $('phPlateAlt')], phFields = [phField, $('phFieldAlt')], photoPlateIndex = 0, photoPlateKey = null;
   var utPlates = [$('utLens'), $('utLensAlt')], utFields = [$('utField'), $('utFieldAlt')], utPlateIndex = 0, utPlateKey = null;
   var photoMode = null, photoTransitionToken = 0;
-  var sheetEl = $('sheet'), sheetView = $('sheetView');
+  var sheetEl = $('sheet'), sheetView = $('sheetView'), previewCaption = $('previewCaption');
   var IMG = { photo: $('photo'), mat: $('matImg'), bg: $('sheetBg'), field: $('phFieldImg'), fieldAlt: $('phFieldImgAlt'), utility: $('utFieldImg'), utilityAlt: $('utFieldImgAlt') };
   var sheetKey = '', slotEls = {}, dockEdgeFrame = 0, dockEdgeUntil = 0, dockAnchorCenter = 960;
   var appliedPalette = null, appliedPhoto = null, appliedFont = null, appliedFontMetrics = null;
@@ -1050,16 +1289,25 @@
       return ['light', 'mist', 'mist-high', 'dark', 'dark-halo'].indexOf(rung) >= 0 ? ' ink-' + zone + '-' + rung : '';
     }).join('');
   }
+  function idlePreview(t) {
+    if (S.c.bg !== 'photo' || S.c.idle === 'off') return false;
+    if (t.id === 'settings') return t.f.id === 'idle' || t.f.id === 'brightness';
+    return t.group === 'frame' && /^choice\.(idle|brightness)\./.test(t.f.action);
+  }
   function render() {
     var t = top(), sheet = !!V[t.id].sheet, shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
-    stage.className = 'stage bg-' + S.c.bg + ' l-' + S.c.layout + ' v-' + S.variant + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' u-' + S.c.controls + ' g-' + S.geom + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (S.reflow ? ' is-reflow' : '');
+    stage.className = 'stage bg-' + S.c.bg + ' l-' + S.c.layout + ' v-' + S.variant + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' u-' + S.c.controls + ' g-' + S.geom + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet && t.id !== 'settings' ? ' is-sheet' : '') + (S.reflow ? ' is-reflow' : '')
+      + (t.id === 'settings' || isSettingsDetail(t) ? ' with-preview' : '') + ' frame-' + S.c.frame + ' border-' + S.c.border + ' title-' + S.c.title;
     if (!adaptive && shown.clockInk) stage.style.setProperty('--clock-ink', shown.clockInk);
     else stage.style.removeProperty('--clock-ink');
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
     else stage.style.removeProperty('--dock-clock-ink');
     applyHomeFont();
-    if (!sheet) renderHome(t);
+    syncIdle();
+    sceneEl.style.setProperty('--idle-dim', String((100 - Number(S.c.brightness)) / 100));
+    sceneEl.classList.toggle('idle-preview', idlePreview(t));
+    if (!sheet || t.id === 'settings') renderHome(t);
     renderSheet(t, sheet);
     renderAppearance(t);
     renderFocusStatus(t);
@@ -1076,7 +1324,7 @@
 
   function homeState(t) {
     var h = S.c.home, hs = { mode: 'browse', zone: null, i: Math.max(0, ensureSel()), u: -1, lifted: false, from: -1, arr: null, items: h.map(function (id) { return { key: id, kind: 'app', id: id }; }) };
-    if (isSettingsDetail(t)) hs.zone = 'preview';
+    if (isSettingsDetail(t) || t.id === 'settings') hs.zone = 'apps';
     else if (t.id === 'home') { hs.zone = t.f.zone; hs.u = t.f.u; }
     return hs;
   }
@@ -1085,6 +1333,12 @@
     var hs = homeState(t);
     renderCaption(t, hs);
     renderUtils(hs);
+    if (S.c.layout === 'horizon') {
+      photoMode = null;
+      appFocusName.className = 'app-focus-name';
+      renderHorizon(hs);
+      return;
+    }
     if (S.c.layout === 'list') renderList(hs);
     else { photoMode = null; renderDock(hs); }
     renderAppFocusName(hs);
@@ -1101,7 +1355,7 @@
   }
   function renderCaption(t, hs) {
     var html = '<span class="clock">' + clockHtml() + '</span>';
-    if (S.c.apps !== 'icons' && hs.items[hs.i] && (S.c.layout === 'list' ? photoLabel(hs.items[hs.i].id, false).size < 88 || photoLabel(hs.items[hs.i].id, false).ellipsis : hs.zone === 'apps' && reducedDockLabel(hs.items[hs.i].id))) html += '<span class="cap-line full-name">' + esc(app(hs.items[hs.i].id).name) + '</span>';
+    if (S.c.layout !== 'horizon' && S.c.apps !== 'icons' && hs.items[hs.i] && (S.c.layout === 'list' ? photoLabel(hs.items[hs.i].id, false).size < 88 || photoLabel(hs.items[hs.i].id, false).ellipsis : hs.zone === 'apps' && reducedDockLabel(hs.items[hs.i].id))) html += '<span class="cap-line full-name">' + esc(app(hs.items[hs.i].id).name) + '</span>';
     setHTML(caption, html);
   }
 
@@ -1132,7 +1386,7 @@
       utilFocusLabel.offsetWidth;
       utilFocusKey = key;
     }
-    r = button.getBoundingClientRect(); sr = sceneEl.getBoundingClientRect(); scale = sr.width / 1920 || 1;
+    r = button.getBoundingClientRect(); sr = homeEl.getBoundingClientRect(); scale = sr.width / 1920 || 1;
     width = Math.ceil(textWidth(text, 28, 500, -.2) + 8); x = (r.left + r.width / 2 - sr.left) / scale - width / 2;
     if (S.c.layout === 'list') x = 1730 - width;
     utilFocusLabel.style.width = width + 'px'; utilFocusLabel.style.left = clamp(x, 112, 1808 - width) + 'px';
@@ -1141,12 +1395,12 @@
   }
   function renderUtilityLens(button, iconsOnly) {
     var r, label, sr, scale, x, y, width, key, el;
-    if (!button || S.c.focus !== 'glass') {
+    if (!button || S.c.focus !== 'glass' || S.c.layout === 'horizon') {
       utPlates.forEach(function (plateEl) { plateEl.className = 'ph-plate ut-lens is-outgoing'; });
       utPlateKey = null;
       return;
     }
-    r = button.getBoundingClientRect(); sr = sceneEl.getBoundingClientRect(); scale = sr.width / 1920 || 1;
+    r = button.getBoundingClientRect(); sr = homeEl.getBoundingClientRect(); scale = sr.width / 1920 || 1;
     y = (r.top - sr.top) / scale + 2;
     if (S.c.layout === 'list') {
       label = iconsOnly ? utilFocusLabel : button.querySelector('.u-label');
@@ -1185,6 +1439,32 @@
     appFocusName.className = 'app-focus-name is-on';
   }
 
+  // Fixed slots keep the row still while the label and indicator move together.
+  function renderHorizon(hs) {
+    var selected = hs.items[hs.i], count = hs.items.length, pitch = Math.min(204, 1728 / count);
+    var start = 864 - (count - 1) * pitch / 2, centre = start + hs.i * pitch;
+    var label = selected && hs.zone !== 'util' ? app(selected.id).name : '', half;
+    horizonFocus.hidden = !label;
+    if (label) {
+      if (horizonName.textContent !== label) horizonName.textContent = label;
+      horizonFocus.style.transform = 'translate3d(' + centre + 'px,0,0)';
+      // Keep the indicator on the icon. Only very long labels at the ends shift inward.
+      half = Math.min(430, Math.ceil(textWidth(label, 46, 600, -.46, 'display') / 2) + 8);
+      horizonName.style.left = px(clamp(centre, half - 32, 1760 - half) - centre);
+    }
+    keyed(horizonRow, hs.items, function (el, it, i) {
+      var a = app(it.id), focus = hs.zone === 'apps' && i === hs.i;
+      setContent(el, it.id, function () { return appMark(a, 94, 76, 62) + portTag(a); });
+      el.className = 'horizon-app' + (focus ? ' is-focus' : '');
+      el.style.left = px(start + i * pitch - 68);
+      el.setAttribute('role', 'button'); el.setAttribute('aria-label', a.name);
+      attrs(el, 'app', i, 'home.app.' + it.id);
+    });
+  }
+  function portTag(a) {
+    return isInput(a) ? '<span class="port-tag" aria-hidden="true">HDMI ' + a.input + '</span>' : '';
+  }
+
   function dockGeom(n) {
     var m = DOCK_MODES[S.c.apps], vis = Math.max(1, Math.min(5, n)), shelfW = vis * m.pitch - 8, w = shelfW + 32;
     var broad = S.geom === 'broad' && n > 5;
@@ -1215,6 +1495,7 @@
     if (it.kind === 'add') return '<span class="add">' + icon('plus') + '</span><span class="label">' + (full ? 'Home is full' : 'Add app') + '</span>';
     a = app(it.id);
     body = S.c.apps === 'text' ? '' : appMark(a, S.c.apps === 'icons' ? 136 : 120, S.c.apps === 'icons' ? 88 : 72, S.c.apps === 'icons' ? 72 : 58);
+    if (S.c.apps === 'icons') body += portTag(a);
     return body + (S.c.apps === 'icons' ? '' : '<span class="label" style="font-size:' + dockLabelSize(a.id) + 'px;top:' + ((S.c.apps === 'text' ? 28 : 128) + fontShift('primary', dockLabelSize(a.id))) + 'px"><span class="label-ink">' + esc(a.name) + '</span></span>') + '<span class="nudge nudge-l">' + icon('left') + '</span><span class="nudge nudge-r">' + icon('right') + '</span>';
   }
   /* A wide label can reach the shelf before its icon. Check the rendered icon box,
@@ -1240,7 +1521,7 @@
     var items = hs.items, n = items.length, empty = hs.mode !== 'arrange' && !n, g = dockGeom(empty ? -1 : n);
     var anchor = clamp(hs.i, 0, Math.max(0, n - 1)), off = empty ? 0 : dockOffset(n, anchor, g);
     var full = false, ns = n;
-    var tileFocus = hs.zone === 'apps' || hs.zone === 'tiles', tileSel = hs.zone === 'util' || hs.zone === 'act' || hs.zone === 'ctl' || hs.zone === 'preview';
+    var tileFocus = hs.zone === 'apps' || hs.zone === 'tiles', tileSel = hs.zone === 'util' || hs.zone === 'act' || hs.zone === 'ctl';
     var focusItem = items[anchor], s, ax, label, width;
 
     dock.className = 'dock' + (empty ? ' is-empty' : '');
@@ -1342,7 +1623,7 @@
   function renderList(hs) {
     var items = hs.items, n = items.length, compact = hs.mode === 'arrange', pitch = compact ? PH_COMPACT_PITCH : PH_PITCH;
     var anchor = clamp(hs.i, 0, Math.max(0, n - 1)), first, off, width, slot, y, s, label, aw, plateState;
-    var rowFocus = hs.zone === 'apps' || hs.zone === 'tiles', remembered = hs.zone === 'util' || hs.zone === 'act' || hs.zone === 'ctl' || hs.zone === 'preview';
+    var rowFocus = hs.zone === 'apps' || hs.zone === 'tiles', remembered = hs.zone === 'util' || hs.zone === 'act' || hs.zone === 'ctl';
     photoModeTransition(compact);
     if (compact) {
       first = clamp(scroll.photoArrange, anchor - 7, anchor - 1);
@@ -1363,6 +1644,7 @@
       setContent(row, it.id + '|' + typography.size + '|' + S.c.bg + '|' + S.c.apps + '|' + homeFont(), function () {
         if (S.c.apps !== 'text') body += appMark(app(it.id), S.c.apps === 'icons' ? compact ? 64 : 88 : compact ? 60 : 84, S.c.apps === 'icons' ? compact ? 64 : 88 : compact ? 44 : 64, S.c.apps === 'icons' ? compact ? 52 : 72 : compact ? 42 : 54);
         if (S.c.apps !== 'icons') body += '<span class="ph-name" style="font-size:' + typography.size + 'px;top:' + typography.top + 'px">' + esc(app(it.id).name) + '</span>';
+        else body += portTag(app(it.id));
         return '<span class="ph-group">' + body + '</span><span class="ph-move ph-move-up">' + icon('up') + '</span><span class="ph-move ph-move-down">' + icon('down') + '</span>';
       });
       markImage = row.querySelector('.mark img');
@@ -1380,7 +1662,7 @@
     });
     phRows.style.transform = 'translate3d(0,' + (-off) + 'px,0)';
     y = (compact ? PH_COMPACT_TOP + 2 : PH_TOP + 1) + slot * pitch;
-    plateState = !n || hs.zone === null ? '' : hs.lifted ? 'on-lift' : S.c.focus === 'glass' && rowFocus ? 'on-focus' : S.c.focus === 'glass' && remembered ? 'on-sel' : '';
+    plateState = !n || hs.zone === null ? '' : hs.lifted ? 'on-lift' : S.c.focus !== 'type' && rowFocus ? 'on-focus' : S.c.focus !== 'type' && remembered ? 'on-sel' : '';
     renderPhotoPlate(items[anchor] ? items[anchor].id : '', width, compact ? 88 : 134, y, plateState);
     if (compact && !hs.lifted && (hs.zone === 'tiles' || hs.zone === 'act') && items[anchor]) {
       s = hs.arr.slots[anchor]; label = (s.removed ? 'Restore ' : 'Remove ') + app(s.id).name; aw = actionWidth(label);
@@ -1403,8 +1685,15 @@
     if (sheet) sheetView.setAttribute('aria-modal', 'true');
     else sheetView.removeAttribute('aria-modal');
     sceneEl.setAttribute('aria-hidden', sheet || isSettingsDetail(t) ? 'true' : 'false');
+    if (t.id === 'settings' || isSettingsDetail(t)) {
+      var idle = idlePreview(t), name = S.c.bg === 'photo' ? wall(S.wallShown || S.c.wall).name : VALUE_NAMES[S.c.bg];
+      if (idle) name += ' · ' + S.c.brightness + '%';
+      else if (t.id === 'settings' && t.f.id === 'wall') name += ' · ' + (wallIndex(S.c.wall) + 1) + ' of ' + WALLS.length;
+      // The gallery shows the artwork title and position below the picture.
+      setHTML(previewCaption, '<span>' + (idle ? 'Idle preview' : 'Home preview') + '</span>' + (t.id === 'wallpaper' ? '' : '<span>' + esc(name) + '</span>'));
+    }
     if (!sheet) { sheetView.innerHTML = ''; sheetKey = ''; return; }
-    key = t.id + '|' + (t.mode || '') + '|' + (t.msg || '') + '|' + S.variant + '|' + S.c.bg;
+    key = t.id === 'settings' ? t.id : t.id + '|' + (t.mode || '') + '|' + (t.msg || '') + '|' + S.variant + '|' + S.c.bg;
     if (key !== sheetKey) {
       sheetView.innerHTML = FRAMES[t.id](t);
       sheetKey = key; slotEls = {};
@@ -1420,29 +1709,31 @@
     V.appearance.norm(t);
     appearanceEl.className = 'appearance detail-' + t.group;
     appearanceRows.className = 'appearance-rows';
-    appearanceTitle.textContent = DETAIL_NAMES[t.group];
+    appearanceTitle.textContent = t.group === 'device' ? 'HDMI ' + t.port : DETAIL_NAMES[t.group];
     var at = detailLocation(t), selected = at.item, error = S.lookError, status = '', hint;
     function command(item, inner, cls) {
-      var applied = item.axis && S.c[item.axis] === item.value;
+      var radio = !!item.axis || item.checked !== undefined, applied = item.axis ? S.c[item.axis] === item.value : !!item.checked;
       var loading = !!(item.axis && S.pending && S.pending.target[item.axis] === item.value && S.pending.row === item.axis);
       return '<button type="button" tabindex="-1" class="setting-choice' + (cls ? ' ' + cls : '') + (t.f.action === item.action ? ' is-focus' : '') + (item.disabled ? ' is-disabled' : '') + (applied ? ' is-applied' : '') + (loading ? ' is-loading' : '') + '"'
-        + (item.axis ? ' role="radio" aria-checked="' + !!applied + '"' : '') + ' aria-label="' + esc(item.axis && item.value === 'both' ? 'Icons and text' : item.label) + '" aria-disabled="' + !!item.disabled + '" aria-busy="' + loading + '"'
+        + (radio ? ' role="radio" aria-checked="' + !!applied + '"' : '') + ' aria-label="' + esc(item.aria || (item.axis && item.value === 'both' ? 'Icons and text' : item.label)) + '" aria-disabled="' + !!item.disabled + '" aria-busy="' + loading + '"'
         + ' data-z="detail" data-i="0" data-id="' + item.action + '" data-action="' + item.action + '">' + inner
-        + (item.axis ? '<span class="setting-tick" aria-hidden="true">' + (applied ? icon('check') : '') + '</span>' : '') + '</button>';
+        + (radio ? '<span class="setting-tick" aria-hidden="true">' + (applied ? icon('check') : '') + '</span>' : '') + '</button>';
     }
-    setHTML(appearanceBack, command({ action: 'settings.back', label: t.group === 'rotation' ? 'Background' : t.group === 'inputs' ? 'Samsung' : 'Settings' }, icon('left') + '<span>' + (t.group === 'rotation' ? 'Background' : t.group === 'inputs' ? 'Samsung' : 'Settings') + '</span>', 'setting-back'));
+    setHTML(appearanceBack, command({ action: 'settings.back', label: parentName(t) }, icon('left') + '<span>' + parentName(t) + '</span>', 'setting-back'));
     setHTML(appearanceRows, detailSections(t).map(function (section) {
-      return '<section class="setting-section' + (section.horizontal ? ' is-horizontal' : '') + ' section-' + section.id + '">'
+      return '<section class="setting-section' + (section.items.every(function (item) { return item.disabled; }) ? ' is-inactive' : '') + (section.horizontal ? ' is-horizontal' : '') + ' section-' + section.id + '">'
         + (section.title ? '<h3 class="setting-label" id="setting-' + section.id + '">' + section.title + '</h3>' : '')
-        + '<div class="setting-options"' + (section.items[0].axis ? ' role="radiogroup" aria-label="' + esc(section.title || LOOK_NAMES[section.id] || DETAIL_NAMES[t.group]) + '"' : '') + '>'
+        + '<div class="setting-options"' + (section.items[0].axis || section.items[0].checked !== undefined ? ' role="radiogroup" aria-label="' + esc(section.title || LOOK_NAMES[section.id] || DETAIL_NAMES[t.group]) + '"' : '') + '>'
         + section.items.map(function (item) {
           var swatch = item.axis === 'bg', body = '';
+          if (item.compact) return command(item, '<span class="setting-name">' + esc(item.label) + '</span>', 'is-compact');
           if (swatch || item.thumbnail) body += item.value === 'light' || item.value === 'dark'
             ? '<span class="setting-swatch swatch-' + item.value + '" aria-hidden="true"></span>'
             : '<img class="setting-swatch" src="' + WP + S.c.wall + '-thumb.jpg" alt="">';
+          if (item.mark) body += '<span class="setting-mark" aria-hidden="true">' + markHtml(item.mark, 48, 36, 32) + '</span>';
           body += '<span class="setting-copy"><span class="setting-name">' + esc(item.label) + '</span>'
             + (item.description ? '<span class="setting-description">' + esc(item.description) + '</span>' : '') + '</span>';
-          if (!item.axis) body += icon('right', 'setting-forward');
+          if (!item.axis && item.checked === undefined) body += icon('right', 'setting-forward');
           return command(item, body, item.description ? 'has-description' : '');
         }).join('') + '</div>'
         + (section.reason ? '<p class="setting-reason">' + esc(section.reason) + '</p>' : '') + '</section>';
@@ -1453,7 +1744,8 @@
         + command({ action: 'settings.retry', label: 'Try again' }, '<span>Try again</span>', 'setting-retry');
     }
     setHTML(appearanceStatus, status);
-    hint = selected.disabled ? '' : selected.action === 'settings.back' ? 'Return to ' + (t.group === 'rotation' ? 'Background' : t.group === 'inputs' ? 'Samsung' : 'Settings') : selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : 'Open on the TV';
+    hint = selected.disabled ? '' : selected.action === 'settings.back' ? 'Return to ' + parentName(t) : selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting'
+      : selected.checked !== undefined ? 'Use this device type' : selected.action.indexOf('inputs.device.') === 0 ? 'Choose what is connected' : selected.action.indexOf('input.') === 0 ? 'Switch to this input' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : 'Open on the TV';
     setHTML(appearanceDesc, hint ? '<span class="remote-key">OK</span><span>' + esc(hint) + '</span>' : '');
   }
   function renderWallpaper(t) {
@@ -1461,7 +1753,7 @@
     appearanceEl.className = 'appearance detail-wallpaper';
     appearanceTitle.textContent = 'Wallpaper';
     appearanceRows.className = 'appearance-rows wallpaper-picker';
-    setHTML(appearanceBack, '<button type="button" tabindex="-1" class="setting-choice setting-back' + (t.f.zone === 'back' ? ' is-focus' : '') + '" data-z="wall-back" data-action="wallpaper.back">' + icon('left') + '<span>Background</span></button>');
+    setHTML(appearanceBack, '<button type="button" tabindex="-1" class="setting-choice setting-back' + (t.f.zone === 'back' ? ' is-focus' : '') + '" data-z="wall-back" data-action="wallpaper.back">' + icon('left') + '<span>' + t.parent + '</span></button>');
     setHTML(appearanceRows, '<div class="wallpaper-edge wallpaper-before" aria-hidden="true">' + icon('up') + '</div><div class="wallpaper-list" role="radiogroup" aria-label="Wallpaper"><div class="wallpaper-rows"></div></div><div class="wallpaper-edge wallpaper-after" aria-hidden="true">' + icon('down') + '</div>');
     var rows = appearanceRows.querySelector('.wallpaper-rows'), shown = wall(S.wallShown) || wall(S.c.wall), candidate = WALLS[t.i], status, note, hint;
     keyed(rows, WALLS.map(function (w) { return { key: w.id, wall: w }; }), function (row, item, i) {
@@ -1489,14 +1781,14 @@
     status = '<p class="wallpaper-preview-name"><span>' + esc(shown.name) + '</span><span class="wallpaper-count">' + (wallIndex(shown.id) + 1) + ' of ' + WALLS.length + '</span></p><p class="wallpaper-preview-state' + (t.failedId ? ' setting-error' : '') + '">' + esc(note) + '</p>';
     if (t.failedId) status += '<button type="button" tabindex="-1" class="setting-choice setting-retry' + (t.f.zone === 'retry' ? ' is-focus' : '') + '" data-z="wall-retry" data-action="wallpaper.retry">Try again</button>';
     setHTML(appearanceStatus, status);
-    hint = t.f.zone === 'back' ? 'Return to Background' : t.f.zone === 'retry' ? 'Retry this photo' : 'Apply selected photo';
+    hint = t.f.zone === 'back' ? 'Return to ' + t.parent : t.f.zone === 'retry' ? 'Retry this photo' : 'Apply selected photo';
     if (t.f.zone === 'photo' && candidate.id === S.c.wall && !S.pending && !t.failedId) hint = '';
     setHTML(appearanceDesc, hint ? '<span class="remote-key">OK</span><span>' + hint + '</span>' : '');
   }
   /* Keep the retry or membership state on the focused control. The stage-level line
      shares its position without changing the control's identity or key behaviour. */
   function renderFocusStatus(t) {
-    if (isSettingsDetail(t)) { focusStatus.className = 'focus-status'; return; }
+    if (isSettingsDetail(t) || t.id === 'settings') { focusStatus.className = 'focus-status'; return; }
     var root = isSettingsDetail(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl, active = root.querySelectorAll('.is-focus[data-action]'), target = null, text = S.err ? 'Not saved. OK tries again.' : '', i, r, sr, scale, x, y, w, action, solid, photoRow = false, photoFree = false;
     Array.prototype.forEach.call(stage.querySelectorAll('.has-local-status'), function (el) { el.className = el.className.replace(/\s+has-local-status/g, ''); });
     for (i = 0; i < active.length; i++) if (renderedAction(active[i])) { target = active[i]; break; }
@@ -1547,7 +1839,12 @@
         + '<div class="ed-home" data-slot="home"></div><div class="ed-order-break" data-slot="break">Then scroll</div><div class="ed-other-view" data-slot="ov"><div class="ed-other" data-slot="other"></div></div><div class="ed-origin" data-slot="origin"></div>'
         + '<div class="row-cue editor-before" data-slot="otherBefore" aria-hidden="true">' + icon('up') + '</div><div class="row-cue editor-after" data-slot="otherAfter" aria-hidden="true">' + icon('down') + '</div>';
     },
-    settings: function () { return '<h2 class="s-title">Settings</h2><div class="settings-overview" data-slot="list"></div><p class="settings-overview-hint"><span class="remote-key">OK</span><span>Open selected group</span></p>'; },
+    settings: function () {
+      return '<h2 class="s-title">Settings</h2>'
+        + '<nav class="settings-head" aria-label="Settings actions" data-slot="head"></nav>'
+        + '<div class="settings-overview" data-slot="list"></div>'
+        + '<div class="settings-help" data-slot="help" aria-live="polite"></div>';
+    },
     message: function (t) {
       var m = messageContent(t);
       return '<h2 class="msg-title">' + esc(m.title) + '</h2><p class="msg-line">' + esc(m.line) + '</p><p class="msg-note">' + esc(m.note) + '</p><div class="msg-acts" data-slot="acts"></div>';
@@ -1580,9 +1877,9 @@
       el.after.className = 'row-cue grid-after' + (rows - t.top > vis ? ' is-on' : '');
     },
     editor: function (t, el) {
-      var f = t.f, H = t.lifted ? t.lifted.order : S.c.home, O = otherGroups(), list = O.recent.concat(O.rest), full = S.c.home.length >= CAP;
-      var entries = [], ys = [], y = 0, yf, minTop, maxTop = 0, rowEnd, before = false, afterRows = false;
-      var hint = catalog.error ? catalog.error : catalog.loading ? 'Loading installed apps…' : f.zone === 'head' && f.h === 0 ? undoCaption() : f.zone === 'home' && f.part === 'remove' ? (H.length <= 1 ? LAST : app(H[f.i]).name + ' stays installed.') : '';
+      var f = t.f, H = t.lifted ? t.lifted.order : S.c.home, layout = otherLayout(), list = otherList(), full = S.c.home.length >= CAP;
+      var entries = layout.entries, ys = layout.ys, y = layout.height, yf, minTop, maxTop = 0, rowEnd, before = false, afterRows = false;
+      var hint = catalog.error ? catalog.error : catalog.loading ? 'Loading installed apps…' : f.zone === 'head' && f.h === 0 ? undoCaption() : f.zone === 'home' && f.part === 'remove' ? (H.length <= 1 ? LAST : app(H[f.i]).name + (isInput(app(H[f.i])) ? ' stays in Inputs.' : ' stays installed.')) : '';
       setHTML(el.sub, editStatus(hint, t.lifted ? 'Moving ' + app(t.lifted.id).name + '. OK places it, Back puts it back.' : ''));
       setHTML(el.head, headButtons([['undo', 'Undo', S.undo.length ? '' : 'is-idle', 'undo'], ['done', 'Done', '', 'check']], f.zone === 'head' ? f.h : -1, 'editor'));
       el.head.className = 's-head' + (f.zone === 'head' ? ' is-awake' : '');
@@ -1605,12 +1902,8 @@
       el.origin.className = 'ed-origin' + (t.lifted && t.lifted.from !== f.i ? ' is-on' : '');
       if (t.lifted) el.origin.style.transform = 'translate3d(0,' + (264 + editorHomeY(t.lifted.from) + 16) + 'px,0)';
 
-      if (O.recent.length) { entries.push({ key: 'sep-recent', sep: 'Recently removed', y: y }); y += ED_SEP; }
-      O.recent.forEach(function (id) { entries.push({ key: id, id: id, y: y }); ys.push(y); y += ED_ROW; });
-      if (O.recent.length && O.rest.length) { entries.push({ key: 'sep-rest', sep: 'Other installed apps', y: y }); y += ED_SEP; }
-      O.rest.forEach(function (id) { entries.push({ key: id, id: id, y: y }); ys.push(y); y += ED_ROW; });
       if (f.zone === 'other' && ys.length) {
-        yf = ys[f.j] - (O.recent.length && (f.j === 0 || f.j === O.recent.length) ? ED_SEP : 0);
+        yf = ys[f.j] - (layout.headed[f.j] ? ED_SEP : 0);
         if (yf < t.top) t.top = yf;
         if (ys[f.j] + 72 > t.top + ED_VIEW) {
           minTop = ys[f.j] + 72 - ED_VIEW;
@@ -1639,11 +1932,41 @@
       el.otherAfter.className = 'row-cue editor-after' + (afterRows ? ' is-on' : '');
     },
     settings: function (t, el) {
-      var html = '';
-      settingsRows().forEach(function (r) {
-        html += '<button type="button" tabindex="-1" class="settings-group' + (r.id === t.f.id ? ' is-focus' : '') + '" data-z="row" data-i="0" data-id="' + r.id + '" data-action="settings.' + (r.id === 'editor' ? 'editor' : 'group.' + r.id) + '"><span class="settings-group-copy"><span class="settings-group-name">' + esc(r.label) + '</span><span class="settings-group-value">' + esc(r.value) + '</span></span>' + icon('right') + '</button>';
+      V.settings.norm(t);
+      var selected = SETTINGS_ROWS[settingsIndex(SETTINGS_ROWS, t.f.id)], error = S.lookError, help, hint, note;
+      function step(row, n) {
+        return '<button type="button" tabindex="-1" class="setting-step" data-z="step" data-i="' + n + '" data-id="' + row.key
+          + '" aria-label="' + (n < 0 ? 'Previous ' : 'Next ') + esc(LOOK_NAMES[row.axis]) + '">' + icon(n < 0 ? 'left' : 'right') + '</button>';
+      }
+      setHTML(el.head, SETTINGS_HEAD.map(function (item) {
+        return '<button type="button" tabindex="-1" class="settings-command' + (t.f.id === item.key ? ' is-focus' : '')
+          + '" data-z="head" data-id="' + item.key + '" data-action="' + item.action + '">' + icon(item.icon) + '<span>' + item.label + '</span></button>';
+      }).join(''));
+      keyed(el.list, SETTINGS_ROWS, function (node, row) {
+        var current = settingValue(row), enabled = settingEnabled(row.axis), label = LOOK_NAMES[row.axis], value;
+        if (row.axis === 'wall') value = wall(current).name;
+        else if (row.axis === 'mode' && current === 'open') value = 'On open';
+        else if (row.axis === 'title') value = current === 'above' ? 'Above icon' : 'Below icon';
+        else if (row.axis === 'idle' && current === '20') value = '20 seconds';
+        else value = choice(row.axis, current).label;
+        node.className = 'settings-line' + (row.axis === 'bg' ? ' starts-artwork' : '') + (row === selected ? ' is-current' : '') + (enabled ? '' : ' is-disabled');
+        setHTML(node, '<button type="button" tabindex="-1" class="settings-group" data-z="row" data-id="' + row.key + '" data-action="settings.group.' + row.key
+          + '" aria-label="' + esc(label + ', ' + value) + '"><span class="settings-group-name">' + esc(label) + '</span></button>'
+          + '<div class="setting-value">' + step(row, -1) + '<span class="settings-group-value">' + esc(value) + '</span>' + step(row, 1) + '</div>');
+        node.firstChild.className = 'settings-group' + (row === selected ? ' is-focus' : '');
+        node.firstChild.disabled = !enabled;
+        node.firstChild.setAttribute('aria-disabled', String(!enabled));
       });
-      setHTML(el.list, html);
+      if (error) help = '<span class="setting-error">' + (error.type === 'save' ? 'Couldn’t save.' : 'Couldn’t load this choice.') + '</span><span class="remote-key">OK</span>Try again';
+      else if (S.pending) help = 'Loading… &nbsp; Back cancels this change.';
+      else {
+        hint = !selected ? (t.f.id === 'done' ? 'Return to Home' : 'Open') : selected.axis === 'wall' ? 'Browse artwork' : 'See options';
+        help = '<span class="remote-key directions">' + icon('left') + icon('right') + '</span>' + (selected ? 'Adjust' : 'Move')
+          + '<span class="remote-key">OK</span>' + hint;
+        note = selected && settingNote(selected.axis);
+        if (note) help += '<span class="setting-note">' + esc(note) + '</span>';
+      }
+      setHTML(el.help, help);
     },
     message: function (t, el) {
       setHTML(el.acts, messageContent(t).actions.map(function (a, i) {
@@ -1721,6 +2044,12 @@
       if (fontChanged) { S.fontSwitch = true; fontFrame = ++fontSwitchToken; }
       installBundle(bundle, target);
       if (bundle) committedBundle = bundle;
+      if (opts.quick) {
+        Object.keys(GROUP_AXIS).forEach(function (group) {
+          var axis = GROUP_AXIS[group];
+          if (changes[axis] !== undefined) S.detailFocus[group] = choice(axis, target[axis]).action;
+        });
+      }
       S.lookError = null; S.previewBundle = null;
       render(); syncRotation();
       if (reflow) window.requestAnimationFrame(function () { window.requestAnimationFrame(function () {
@@ -1749,13 +2078,18 @@
     needs = target.bg === 'photo' && S.bundleKey !== bundleKey(target) && (!S.shown || S.shown.bg !== 'photo' || target.wall !== S.c.wall || materialApplies(target));
     needsFont = !fontMetrics[target.font]; imageDone = !needs; fontDone = !needsFont;
     if (!needs && !needsFont) { finish(null); return; }
-    S.pending = { patch: changes, target: target, row: opts.row || (needsFont ? 'font' : S.appearanceFocus), transient: !!opts.transient, preview: false };
-    if (needs) {
-      S.wallPending = target.wall;
+    S.pending = { patch: changes, target: target, row: opts.row || (needsFont ? 'font' : S.appearanceFocus), transient: !!opts.transient, preview: false, quick: !!opts.quick };
+    function prepareImages() {
+      if (token !== wallToken || failed) return;
       loadBundle(target, token, function (bundle) {
         if (!bundle) { fail('load'); return; }
         loadedBundle = bundle; imageDone = true; complete();
       });
+    }
+    if (needs) {
+      S.wallPending = target.wall;
+      if (opts.quick && opts.row === 'wall') setTimeout(prepareImages, WALL_DELAY);
+      else prepareImages();
     }
     if (needsFont) ensureFont(target.font, function (ok, reason) {
       if (!ok) { fail('font', reason); return; }
@@ -1783,6 +2117,31 @@
   }
 
   /* ---------- Lifecycle and remote input ---------- */
+  var idleTimer = 0, resting = false;
+  function clearIdle() {
+    clearTimeout(idleTimer); idleTimer = 0;
+    if (!resting) return false;
+    resting = false; sceneEl.classList.remove('is-resting');
+    return true;
+  }
+  function wakeHome() {
+    if (!clearIdle()) return false;
+    syncIdle();
+    return true;
+  }
+  function canRest() {
+    return !document.hidden && top().id === 'home' && S.c.bg === 'photo' && S.c.idle !== 'off'
+      && S.shown && S.shown.bg === 'photo' && !busy && !S.err && !S.lookError;
+  }
+  function restHome() {
+    idleTimer = 0;
+    if (!canRest() || S.pending) return;
+    resting = true; sceneEl.classList.add('is-resting');
+  }
+  function syncIdle() {
+    if (!canRest()) { if (idleTimer || resting) clearIdle(); return; }
+    if (!resting && !idleTimer && !S.pending) idleTimer = setTimeout(restHome, Number(S.c.idle) * 1000);
+  }
   var clockTimer = 0, rotationTimer = 0, activeSince = 0, activeMs = 0, rotationKey = '';
   function rotationActive() { return !document.hidden && top().id === 'home' && S.c.bg === 'photo' && !S.pending && mode().min > 0; }
   function pauseRotation() {
@@ -1804,7 +2163,7 @@
   function updateClock() {
     clearTimeout(clockTimer);
     if (document.hidden) return;
-    if (top().id === 'home' || isSettingsDetail(top())) renderCaption(top(), homeState(top()));
+    if (top().id === 'home' || top().id === 'settings' || isSettingsDetail(top())) renderCaption(top(), homeState(top()));
     clockTimer = setTimeout(updateClock, 60000 - (Date.now() % 60000) + 30);
   }
   function focusStage() { try { stage.focus({ preventScroll: true }); } catch (e) { stage.focus(); } }
@@ -1847,6 +2206,7 @@
   }
   function pointAt(el) {
     var t = top(), v = V[t.id];
+    if (wakeHome()) return;
     norm();
     if (v.point) v.point(t, el.getAttribute('data-z'), +el.getAttribute('data-i'), el.getAttribute('data-id'));
     norm();
@@ -1856,7 +2216,7 @@
 
   utilsEl.addEventListener('mouseover', function (ev) {
     var b = ev.target, t = top(), z, i;
-    if (utilsEl.className.indexOf('quiet-utils') < 0 || t.lifted) return;
+    if (resting || utilsEl.className.indexOf('quiet-utils') < 0 || t.lifted) return;
     while (b && b !== utilsEl && !(b.getAttribute && b.getAttribute('data-z'))) b = b.parentNode;
     if (!b || b === utilsEl || (ev.relatedTarget && b.contains(ev.relatedTarget))) return;
     z = b.getAttribute('data-z'); i = Number(b.getAttribute('data-i'));
@@ -1868,6 +2228,7 @@
   });
   stage.addEventListener('click', function (ev) {
     var el = ev.target;
+    if (resting) { wakeHome(); return; }
     while (el && el !== stage && !(el.getAttribute && el.getAttribute('data-z'))) el = el.parentNode;
     focusStage();
     if (!el || el === stage) return;
@@ -1879,15 +2240,16 @@
     if (code === 9) { ev.preventDefault(); return; }
     if (!k || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     ev.preventDefault();
-    if (k === 'ok' || k === 'back') { if (ev.repeat || heldKeys[code]) return; heldKeys[code] = true; }
+    if (heldKeys[code]) return;
+    if (resting || k === 'ok' || k === 'back') { if (ev.repeat) return; heldKeys[code] = true; }
     press(k);
   });
   document.addEventListener('keyup', function (ev) { delete heldKeys[ev.keyCode]; });
   window.addEventListener('blur', function () { heldKeys = {}; });
-  window.addEventListener('focus', function () { FrameDevice.cancelSource(); release(); refreshInputsOnReturn(); focusStage(); after(); updateClock(); });
+  window.addEventListener('focus', function () { wakeHome(); FrameDevice.cancelSource(); release(); refreshInputsOnReturn(); focusStage(); after(); updateClock(); });
   document.addEventListener('visibilitychange', function () {
     heldKeys = {};
-    if (document.hidden) { FrameDevice.cancelSource(); pauseRotation(); clearTimeout(clockTimer); }
+    if (document.hidden) { wakeHome(); FrameDevice.cancelSource(); pauseRotation(); clearTimeout(clockTimer); }
     else {
       release();
       if (S.c.bg === 'photo' && !S.pending && !S.previewBundle && (!committedBundle || S.bundleKey !== bundleKey(S.c))) setLook({}, { transient: true, startup: true });
@@ -1900,9 +2262,10 @@
   var NAV = { left: 'left', right: 'right', up: 'up', down: 'down', ok: 'ok', enter: 'ok', back: 'back', escape: 'back' };
   QA.state = function () {
     var out = serialise(S.c), t = top(), item = t.id === 'appearance' ? detailLocation(t).item : null;
-    out.committed = S.c; out.shown = S.shown; out.pending = S.pending; out.view = t.id; out.selected = S.sel;
+    out.committed = S.c; out.shown = S.shown; out.pending = S.pending; out.view = t.id; out.selected = S.sel; out.resting = resting;
     out.focusAction = focusedAction(); out.writes = S.writes; out.failedWrites = S.failed; out.error = S.err;
     out.catalog = { loading: catalog.loading, loaded: catalog.loaded, error: catalog.error, ids: ALPHA.slice() };
+    out.inputs = { loading: inputScan.loading, ids: INPUTS.slice() };
     out.fonts = { available: LOOK_VALUES.font.slice(), loaded: Object.keys(fontMetrics).filter(function (id) { return !fontMetrics[id].fallback; }), baselineFallback: !!(fontMetrics.manrope && fontMetrics.manrope.fallback), error: S.lookError && S.lookError.type === 'font' ? S.lookError : null };
     out.rotation = { activeMs: activeMs + (activeSince ? Date.now() - activeSince : 0), active: !!activeSince };
     out.draft = t.lifted ? { id: t.lifted.id, order: t.lifted.order.slice() } : null;

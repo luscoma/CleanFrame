@@ -1,15 +1,19 @@
-# CleanFrame 0.7.0
+# CleanFrame 0.9.0
 
-CleanFrame remains a starting point to fork and adapt for your own Samsung TV.
+**Horizon** keeps your favourites in one row. The selected app’s name follows its icon. Choose **Settings → Layout → Horizon** to try it. Your existing layout and favourites carry over.
 
-- The web launcher's installation minimum is now Tizen 5.0. Contributor results are recorded by model, firmware and tested flow; the minimum does not establish native Home support or complete verification on every TV.
-- Settings → Samsung → Inputs lists the HDMI ports reported by the TV, including disconnected inputs that may contain sleeping devices. Selection errors stay visible, and cancelled or timed-out requests cannot start later switching or viewer handoff. Source routing does not guarantee CEC wake.
-- Public packaging excludes Tizen SDK build output. Shared widget and Git validation reject generated build paths, preventing copied private overlays or nested signing output from entering a public download.
-- Compatibility reports now include AU8000, S85F, LS03N, LS03F, QN85D and the 2020 Frame, with transport, startup and recovery limits recorded separately.
-- The 2020 Frame native profile is optional experimental source for one exact firmware. It does not change the reference helper. Its configurable templates have not been redeployed; packaging, signing, model preflight and recovery verification remain owner tasks.
+![Horizon with Allo Sharp and Red Fuji](https://raw.githubusercontent.com/nthnclrk/CleanFrame/v0.9.0/docs/images/cleanframe-horizon.jpg)
 
-The release widget is **unsigned and uses public fonts only**. It is a reference export using the source identity. For an independent installation, build from this tag with your own SDK-generated package/application identity and certificates in ignored `.local/signing.json`; follow [the setup guide](docs/for-agents.md). Preserve your own identity and author certificate for updates. Never install another owner's signed widget or reuse their native Home target.
+## What’s new
 
-Third-party assets retain the terms in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No maintainer TV was connected, installed, launched or changed for this release. Browser, adapter and host policy checks are repository evidence, not physical TV verification.
+- **Live Settings preview.** All 14 adjustments stay in place. Up and Down skip unavailable rows. Left and Right change the selected value. Press OK to see all choices, or press Up from Layout to reach the header buttons.
+- **30 offline wallpapers.** Choose from 25 photographs and five artworks. Browse the gallery without saving, then press OK to apply. If you had Heart of the Andes selected, Home falls back to Misty coast.
+- **Frame and idle controls.** Add an even inset to any layout. On a Photo background, set Hide controls and choose an idle brightness. One press wakes the controls without launching an app. Dimming applies inside CleanFrame and leaves the TV backlight and Samsung Art Mode alone.
+- **Allo Sharp and Allo Friendly** join the public fonts. Solid focus gives the selected app a high-contrast background.
+- **Quicker access to HDMI.** From a favourite, press Down in Dock or Horizon, or Left in List. Back returns to the same favourite.
 
-Thanks to Scott Heinrich (#14), Taha Tourougou (#15), Renzo Damian (#18), Christian Puryear (#19/#20), Tomi Äijö (#22), and everyone who supplied the device reports in #16, #17, #21 and #24.
+## Installing
+
+The widget below is **unsigned and contains only public fonts**. For a TV, [build and sign from this tag](https://github.com/nthnclrk/CleanFrame/blob/v0.9.0/docs/for-agents.md) with your own SDK identity and certificates. For an update, keep your previous identity and author certificate. This release makes no changes to native Home or startup settings.
+
+The reference Frame reported a successful install and launch of the personal build. The [device record](https://github.com/nthnclrk/CleanFrame/blob/v0.9.0/docs/tv-status.md) distinguishes owner observations from command responses. See the [wallpaper credits](https://github.com/nthnclrk/CleanFrame/blob/v0.9.0/docs/asset-sources.md) and [third-party notices](https://github.com/nthnclrk/CleanFrame/blob/v0.9.0/THIRD_PARTY_NOTICES.md) for asset terms.
